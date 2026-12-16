@@ -2,6 +2,8 @@ package com.metahumanz.pacilread.importer
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import android.provider.OpenableColumns
 import com.metahumanz.pacilread.model.ImportedBook
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
@@ -9,6 +11,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
@@ -35,7 +38,7 @@ open class BookImportService(context: Context) {
     fun prepareFromUri(uri: Uri): PreparedImport {
         val displayName = resolveDisplayName(uri)
         val extension = extensionOf(displayName)
-        if (extension != ".txt" && extension != ".epub" && extension != ".pdf") {
+        if (extension !in supportedExtensions) {
             throw IOException("当前仅支持导入 TXT、EPUB 与 PDF 文件")
         }
         val booksDir = File(context.filesDir, "books")
@@ -50,6 +53,7 @@ open class BookImportService(context: Context) {
                     val buffer = ByteArray(8192)
                     var read: Int
                     while (inputStream.read(buffer).also { read = it } != -1) {
+                        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
                         outputStream.write(buffer, 0, read)
                         digest.update(buffer, 0, read)
                     }
@@ -61,6 +65,39 @@ open class BookImportService(context: Context) {
         }
         val parsedName = BookFileNameParser.parse(displayName)
         return PreparedImport(uri, displayName, extension, parsedName.title, parsedName.author, localCopy, toHex(digest.digest()))
+    }
+
+    fun findBooksInDirectory(treeUri: Uri): List<Uri> {
+        val rootId = DocumentsContract.getTreeDocumentId(treeUri)
+        val pendingDirectories = ArrayDeque<String>().apply { add(rootId) }
+        val visitedIds = HashSet<String>().apply { add(rootId) }
+        val books = ArrayList<Uri>()
+        val projection = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_MIME_TYPE, Document.COLUMN_DISPLAY_NAME)
+
+        while (pendingDirectories.isNotEmpty()) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, pendingDirectories.removeFirst())
+            val children = context.contentResolver.query(childrenUri, projection, null, null, null)
+                ?: throw IOException("无法读取所选文件夹或其子文件夹")
+            children.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(Document.COLUMN_DOCUMENT_ID)
+                val typeColumn = cursor.getColumnIndexOrThrow(Document.COLUMN_MIME_TYPE)
+                val nameColumn = cursor.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME)
+                while (cursor.moveToNext()) {
+                    val id = cursor.getString(idColumn) ?: continue
+                    if (!visitedIds.add(id)) continue
+                    if (cursor.getString(typeColumn) == Document.MIME_TYPE_DIR) {
+                        pendingDirectories.addLast(id)
+                    } else {
+                        val name = cursor.getString(nameColumn) ?: continue
+                        if (extensionOf(name) in supportedExtensions) {
+                            books.add(DocumentsContract.buildDocumentUriUsingTree(treeUri, id))
+                        }
+                    }
+                }
+            }
+        }
+        return books
     }
 
     @Throws(Exception::class)
@@ -124,7 +161,7 @@ open class BookImportService(context: Context) {
         context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) {
                 val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (index >= 0) return cursor.getString(index)
+                if (index >= 0) cursor.getString(index)?.let { return it }
             }
         }
         return uri.lastPathSegment ?: "Unknown.txt"
@@ -136,6 +173,8 @@ open class BookImportService(context: Context) {
     }
 
     private companion object {
+        val supportedExtensions = setOf(".txt", ".epub", ".pdf")
+
         fun toHex(bytes: ByteArray): String {
             val result = StringBuilder(bytes.size * 2)
             for (value in bytes) result.append(String.format(Locale.ROOT, "%02x", value.toInt() and 0xff))

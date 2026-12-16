@@ -3,6 +3,16 @@
     <string name="app_name">PacilRead</string>
     <string name="empty_bookshelf">还没有导入任何书籍</string>
     <string name="empty_bookshelf_hint">导入 TXT、EPUB 或 PDF 后就可以开始阅读。</string>
+    <string name="bookshelf_book_tags">标签：%1$s</string>
+    <string name="bookshelf_tag_filter">标签 ▾</string>
+    <string name="bookshelf_tag_filter_single">标签·%1$s</string>
+    <string name="bookshelf_tag_filter_count">标签 · %1$d 项</string>
+    <string name="bookshelf_tag_filter_title">按标签筛选</string>
+    <string name="bookshelf_tag_filter_empty">书架还没有标签。</string>
+    <string name="bookshelf_tag_filter_match_all">匹配全部</string>
+    <string name="bookshelf_tag_filter_match_any">匹配任意</string>
+    <string name="bookshelf_tag_filter_apply">应用</string>
+    <string name="bookshelf_tag_filter_clear">清除标签</string>
     <string name="reader_back">返回</string>
     <string name="reader_toc">目录</string>
     <string name="reader_search">搜索</string>

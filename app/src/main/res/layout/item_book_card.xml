@@ -86,6 +86,16 @@
             android:maxLines="1" />
 
         <TextView
+            android:id="@+id/text_tags"
+            style="@style/AppChromeCaption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:lines="1"
+            android:visibility="invisible" />
+
+        <TextView
             android:id="@+id/text_current_chapter"
             style="@style/AppChromeCaption"
             android:layout_width="match_parent"

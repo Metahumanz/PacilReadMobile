@@ -14,31 +14,28 @@ object BookDuplicateDetector {
 
     @JvmStatic
     fun detect(existing: List<Candidate?>?, incoming: List<Candidate?>?): Map<String, MatchType> {
+        if (incoming.isNullOrEmpty()) return emptyMap()
         val result = HashMap<String, MatchType>()
-        val seen = ArrayList<Candidate?>()
-        if (existing != null) seen.addAll(existing)
-        if (incoming == null) return result
-        for (candidate in incoming) {
-            val match = findMatch(seen, candidate)
-            if (match != null) result[candidate!!.key] = match
-            seen.add(candidate)
+        val seenHashes = HashSet<String>()
+        val seenIdentities = HashSet<String>()
+        for (candidate in existing.orEmpty()) {
+            if (candidate == null) continue
+            if (candidate.sha256.isNotEmpty()) seenHashes.add(candidate.sha256)
+            val identity = identity(candidate.title, candidate.author)
+            if (identity.isNotEmpty()) seenIdentities.add(identity)
         }
-        return result
-    }
-
-    private fun findMatch(candidates: List<Candidate?>, target: Candidate?): MatchType? {
-        if (target == null) return null
-        if (target.sha256.isNotEmpty()) {
-            for (candidate in candidates) {
-                if (target.sha256 == candidate!!.sha256) return MatchType.EXACT_CONTENT
+        for (candidate in incoming) {
+            if (candidate == null) continue
+            val identity = identity(candidate.title, candidate.author)
+            val sameHash = candidate.sha256.isNotEmpty() && !seenHashes.add(candidate.sha256)
+            val sameIdentity = identity.isNotEmpty() && !seenIdentities.add(identity)
+            if (sameHash) {
+                result[candidate.key] = MatchType.EXACT_CONTENT
+            } else if (sameIdentity) {
+                result[candidate.key] = MatchType.SAME_TITLE_AUTHOR
             }
         }
-        val targetIdentity = identity(target.title, target.author)
-        if (targetIdentity.isEmpty()) return null
-        for (candidate in candidates) {
-            if (targetIdentity == identity(candidate!!.title, candidate.author)) return MatchType.SAME_TITLE_AUTHOR
-        }
-        return null
+        return result
     }
 
     @JvmStatic

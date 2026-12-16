@@ -397,7 +397,8 @@ class JsonDatabase private constructor(context: Context) {
         }
     }
 
-    fun insertImportedBook(importedBook: ImportedBook): Long {
+    /** Batch callers that defer saving must call [flushDirtyNow] before reporting completion. */
+    fun insertImportedBook(importedBook: ImportedBook, saveImmediately: Boolean = true): Long {
         ensureLoaded()
         lock.writeLock().lock()
         try {
@@ -426,10 +427,10 @@ class JsonDatabase private constructor(context: Context) {
             book.currentChapterTitle = if (importedBook.chapters.isEmpty()) "" else importedBook.chapters[0].title ?: ""
             book.createdAt = now
             book.updatedAt = now
-            bookCache.add(book)
-
+            var nextChapterId = nextId(chapterCache)
+            val chapters = ArrayList<ChapterRecord>(importedBook.chapters.size)
             for (seed in importedBook.chapters) {
-                val chapterId = nextId(chapterCache)
+                val chapterId = nextChapterId++
                 val chapter = ChapterRecord()
                 chapter.id = chapterId
                 chapter.bookId = bookId
@@ -452,11 +453,23 @@ class JsonDatabase private constructor(context: Context) {
                         chapter.bodyTextSize = 0
                     }
                 }
-                chapterCache.add(chapter)
+                chapters.add(chapter)
             }
 
-            rebuildIndexesLocked()
-            saveBooksAndChapters()
+            bookCache.add(book)
+            bookById[book.id] = book
+            chapterCache.addAll(chapters)
+            for (chapter in chapters) chapterById[chapter.id] = chapter
+            if (chapters.isNotEmpty()) {
+                chapters.sortBy { it.orderIndex }
+                chaptersByBookId[bookId] = chapters
+            }
+            if (saveImmediately) {
+                saveBooksAndChapters()
+            } else {
+                dirtyFiles.add(FILE_BOOKS)
+                dirtyFiles.add(FILE_CHAPTERS)
+            }
             return bookId
         } finally {
             lock.writeLock().unlock()

@@ -59,6 +59,7 @@ open class BookGridAdapter(context: Context) : BaseAdapter() {
             holder = BookViewHolder(
                 itemView.findViewById(R.id.text_title),
                 itemView.findViewById(R.id.text_author),
+                itemView.findViewById(R.id.text_tags),
                 itemView.findViewById(R.id.text_current_chapter),
                 itemView.findViewById(R.id.text_meta),
                 itemView.findViewById(R.id.text_pin),
@@ -78,6 +79,9 @@ open class BookGridAdapter(context: Context) : BaseAdapter() {
         )
         holder.title.text = if (book.title.isNullOrBlank()) "未命名书籍" else book.title
         holder.author.text = if (book.author.isNullOrBlank()) "未知作者" else book.author
+        val tags = book.tags.orEmpty()
+        holder.tags.text = if (tags.isEmpty()) "" else holder.tags.context.getString(R.string.bookshelf_book_tags, tags.joinToString(" · "))
+        holder.tags.visibility = if (tags.isEmpty()) View.INVISIBLE else View.VISIBLE
         holder.currentChapter.text = currentChapterText(book)
         holder.meta.text = if (book.lastReadAt > 0) {
             "最近阅读 ${dateFormat.format(Date(book.lastReadAt))}"
@@ -105,6 +109,7 @@ open class BookGridAdapter(context: Context) : BaseAdapter() {
     private class BookViewHolder(
         val title: TextView,
         val author: TextView,
+        val tags: TextView,
         val currentChapter: TextView,
         val meta: TextView,
         val pin: TextView,

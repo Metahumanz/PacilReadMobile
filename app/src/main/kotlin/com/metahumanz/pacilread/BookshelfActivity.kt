@@ -15,6 +15,7 @@ import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.Log
 import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -24,8 +25,11 @@ import android.widget.GridView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.PopupWindow
+import android.widget.RadioGroup
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.documentfile.provider.DocumentFile
+import com.metahumanz.pacilread.BookshelfFilter.TagMatchMode
 import com.metahumanz.pacilread.export.BookExportNaming
 import com.metahumanz.pacilread.importer.BookDuplicateDetector
 import com.metahumanz.pacilread.importer.BookImportService
@@ -48,6 +52,7 @@ import java.util.TreeSet
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicReference
 
 class BookshelfActivity : ThemedActivity() {
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -55,6 +60,11 @@ class BookshelfActivity : ThemedActivity() {
     private val allBooks: MutableList<BookRecord> = ArrayList()
     private val selectedBookIds: MutableSet<Long> = HashSet()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val pickBooksDirectory = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
+        if (treeUri != null) {
+            importBooks("正在扫描文件夹...") { importService.findBooksInDirectory(treeUri) }
+        }
+    }
 
     private lateinit var databaseHelper: JsonDatabase
     private lateinit var settingsStore: SettingsStore
@@ -85,7 +95,6 @@ class BookshelfActivity : ThemedActivity() {
     private lateinit var emptyActionButton: Button
     private var containerSearch: View? = null
     private var iconSearch: View? = null
-    private lateinit var bookshelfFiltersLayout: View
     private lateinit var bookshelfBatchActionsLayout: View
     private lateinit var filterTagButton: Button
     private lateinit var filterSeriesButton: Button
@@ -106,8 +115,11 @@ class BookshelfActivity : ThemedActivity() {
     private var progressPrefetchTotal = 0
     private var progressPrefetchFailed = false
     private var bookActionsPopup: PopupWindow? = null
+    private var duplicateImportDialog: AlertDialog? = null
+    private val queuedImports = AtomicReference<List<PreparedBookImport>?>(null)
     private var bookshelfManagementMode = false
-    private var selectedTagFilter = ""
+    private var selectedTagFilters: Set<String> = emptySet()
+    private var tagMatchMode = TagMatchMode.ALL
     private var selectedSeriesFilter = ""
     private var selectedStatusFilter = ""
     private var pendingExportBooks: MutableList<BookRecord> = ArrayList()
@@ -125,7 +137,12 @@ class BookshelfActivity : ThemedActivity() {
         )
         importService = BookImportService(this)
 
+        if (savedInstanceState != null) {
+            selectedTagFilters = savedInstanceState.getStringArrayList(STATE_TAG_FILTERS).orEmpty().toSet()
+            tagMatchMode = if (savedInstanceState.getBoolean(STATE_TAG_MATCH_ANY)) TagMatchMode.ANY else TagMatchMode.ALL
+        }
         bindViews()
+        updateFilterButtonLabels()
         setupAdapters()
         setupInteractions()
         setupHomeControllers()
@@ -157,6 +174,8 @@ class BookshelfActivity : ThemedActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         homeNavigationController?.let { outState.putInt(STATE_HOME_PAGE, it.getCurrentPage()) }
+        outState.putStringArrayList(STATE_TAG_FILTERS, ArrayList(selectedTagFilters))
+        outState.putBoolean(STATE_TAG_MATCH_ANY, tagMatchMode == TagMatchMode.ANY)
         super.onSaveInstanceState(outState)
     }
 
@@ -168,6 +187,8 @@ class BookshelfActivity : ThemedActivity() {
 
     override fun onDestroy() {
         bookshelfDestroyed = true
+        duplicateImportDialog?.cancel()
+        queuedImports.getAndSet(null)?.let(::cleanupPreparedImports)
         clearProgressPrefetchStatusRunnable?.let { runnable ->
             mainHandler.removeCallbacks(runnable)
             clearProgressPrefetchStatusRunnable = null
@@ -276,7 +297,7 @@ class BookshelfActivity : ThemedActivity() {
                 data.data?.let { uris.add(it) }
             }
             if (uris.isNotEmpty()) {
-                importBooks(uris)
+                importBooks("正在检查 ${uris.size} 本书籍...") { uris }
             }
         } else if (requestCode == REQUEST_EXPORT_BOOKS_DIRECTORY && data.data != null) {
             exportPendingBooks(data.data!!)
@@ -303,7 +324,6 @@ class BookshelfActivity : ThemedActivity() {
         emptyActionButton = findViewById(R.id.button_empty_action)
         containerSearch = findViewById(R.id.container_search)
         iconSearch = findViewById(R.id.icon_search)
-        bookshelfFiltersLayout = findViewById(R.id.layout_bookshelf_filters)
         bookshelfBatchActionsLayout = findViewById(R.id.layout_bookshelf_batch_actions)
         filterTagButton = findViewById(R.id.button_filter_tag)
         filterSeriesButton = findViewById(R.id.button_filter_series)
@@ -317,7 +337,7 @@ class BookshelfActivity : ThemedActivity() {
 
     private fun setupAdapters() {
         listFooterView = layoutInflater.inflate(R.layout.item_book_footer, listBooks, false)
-        listFooterView.findViewById<View>(R.id.button_footer_add_book).setOnClickListener { openPicker() }
+        listFooterView.findViewById<View>(R.id.button_footer_add_book).setOnClickListener { showImportOptions() }
         listBooks.addFooterView(listFooterView, null, true)
         listAdapter = BookListAdapter(this)
         gridAdapter = BookGridAdapter(this)
@@ -327,7 +347,7 @@ class BookshelfActivity : ThemedActivity() {
     }
 
     private fun setupInteractions() {
-        headerActionButton.setOnClickListener { openPicker() }
+        headerActionButton.setOnClickListener { showImportOptions() }
         headerManageButton.setOnClickListener { setBookshelfManagementMode(!bookshelfManagementMode) }
 
         buttonModeCard.setOnClickListener { setBookshelfMode(VIEW_MODE_CARD) }
@@ -336,7 +356,7 @@ class BookshelfActivity : ThemedActivity() {
         emptyActionButton.setOnClickListener {
             val query = currentQuery()
             if (query.isEmpty() && !hasActiveBookshelfFilters()) {
-                openPicker()
+                showImportOptions()
             } else {
                 searchInput.setText("")
                 clearBookshelfFilters()
@@ -345,7 +365,7 @@ class BookshelfActivity : ThemedActivity() {
 
         gridBooks.setOnItemClickListener { _, view, position, _ ->
             if (gridAdapter.isAddPosition(position)) {
-                if (!bookshelfManagementMode) openPicker()
+                if (!bookshelfManagementMode) showImportOptions()
                 return@setOnItemClickListener
             }
             val book = gridAdapter.getItem(position)
@@ -355,7 +375,7 @@ class BookshelfActivity : ThemedActivity() {
         }
         gridBooks.setOnItemLongClickListener { _, view, position, _ ->
             if (gridAdapter.isAddPosition(position)) {
-                openPicker()
+                showImportOptions()
                 return@setOnItemLongClickListener true
             }
             val book = gridAdapter.getItem(position)
@@ -368,7 +388,7 @@ class BookshelfActivity : ThemedActivity() {
 
         listBooks.setOnItemClickListener { _, view, position, _ ->
             if (position >= listAdapter.count) {
-                openPicker()
+                showImportOptions()
                 return@setOnItemClickListener
             }
             val book = listAdapter.getItem(position)
@@ -662,7 +682,7 @@ class BookshelfActivity : ThemedActivity() {
         val normalized = normalizeQuery(query)
         val filtered: MutableList<BookRecord> = ArrayList()
         for (book in allBooks) {
-            if (BookshelfFilter.matches(book, normalized, selectedTagFilter, selectedSeriesFilter, selectedStatusFilter)) {
+            if (BookshelfFilter.matches(book, normalized, selectedTagFilters, selectedSeriesFilter, selectedStatusFilter, tagMatchMode)) {
                 filtered.add(book)
             }
         }
@@ -744,7 +764,7 @@ class BookshelfActivity : ThemedActivity() {
             return
         }
         val visibleBookCount = if (::listAdapter.isInitialized) listAdapter.count else allBooks.size
-        if (hasActiveBookshelfFilters()) {
+        if (hasActiveBookshelfFilters() || currentQuery().isNotBlank()) {
             statsText.text = String.format(
                 Locale.SIMPLIFIED_CHINESE,
                 "筛选结果 %d 本，共 %d 本",
@@ -761,7 +781,6 @@ class BookshelfActivity : ThemedActivity() {
         if (!enabled) selectedBookIds.clear()
         headerManageButton.text = if (enabled) "完成" else "管理"
         headerActionButton.visibility = if (enabled) View.GONE else View.VISIBLE
-        bookshelfFiltersLayout.visibility = if (enabled) View.VISIBLE else View.GONE
         bookshelfBatchActionsLayout.visibility = if (enabled) View.VISIBLE else View.GONE
         sectionTitle.text = if (enabled) "已选择 " + selectedBookIds.size + " 本" else "书架"
         updateAddEntryVisibility()
@@ -787,10 +806,10 @@ class BookshelfActivity : ThemedActivity() {
     }
 
     private fun hasActiveBookshelfFilters(): Boolean =
-        selectedTagFilter.isNotEmpty() || selectedSeriesFilter.isNotEmpty() || selectedStatusFilter.isNotEmpty()
+        selectedTagFilters.isNotEmpty() || selectedSeriesFilter.isNotEmpty() || selectedStatusFilter.isNotEmpty()
 
     private fun clearBookshelfFilters() {
-        selectedTagFilter = ""
+        selectedTagFilters = emptySet()
         selectedSeriesFilter = ""
         selectedStatusFilter = ""
         updateFilterButtonLabels()
@@ -798,18 +817,54 @@ class BookshelfActivity : ThemedActivity() {
     }
 
     private fun updateFilterButtonLabels() {
-        filterTagButton.text = if (selectedTagFilter.isEmpty()) "标签 ▾" else "标签·" + selectedTagFilter
+        filterTagButton.text = when (selectedTagFilters.size) {
+            0 -> getString(R.string.bookshelf_tag_filter)
+            1 -> getString(R.string.bookshelf_tag_filter_single, selectedTagFilters.first())
+            else -> getString(R.string.bookshelf_tag_filter_count, selectedTagFilters.size)
+        }
         filterSeriesButton.text = if (selectedSeriesFilter.isEmpty()) "系列 ▾" else "系列·" + selectedSeriesFilter
         filterStatusButton.text = if (selectedStatusFilter.isEmpty()) "状态 ▾" else statusLabel(selectedStatusFilter)
     }
 
     private fun showTagFilterDialog() {
-        val values = TreeSet<String>()
+        val values = TreeSet(selectedTagFilters)
         for (book in allBooks) {
             val tags = book.tags
             if (tags != null) values.addAll(tags)
         }
-        showFilterDialog("按标签筛选", ArrayList(values), selectedTagFilter) { value -> selectedTagFilter = value }
+        val dialog = AlertDialog.Builder(this)
+        if (values.isEmpty()) {
+            dialog.setTitle(R.string.bookshelf_tag_filter_title)
+                .setMessage(R.string.bookshelf_tag_filter_empty)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
+        }
+
+        val title = LayoutInflater.from(dialog.context).inflate(R.layout.dialog_bookshelf_tag_filter_title, null)
+        val modes = title.findViewById<RadioGroup>(R.id.tag_filter_match_mode)
+        modes.check(if (tagMatchMode == TagMatchMode.ALL) R.id.tag_filter_match_all else R.id.tag_filter_match_any)
+        val options = values.toTypedArray()
+        val checked = BooleanArray(options.size) { options[it] in selectedTagFilters }
+        dialog.setCustomTitle(title)
+            .setMultiChoiceItems(options, checked) { _, index, isChecked -> checked[index] = isChecked }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(R.string.bookshelf_tag_filter_clear) { _, _ ->
+                applyTagFilter(emptySet(), tagMatchMode)
+            }
+            .setPositiveButton(R.string.bookshelf_tag_filter_apply) { _, _ ->
+                val tags = options.filterIndexed { index, _ -> checked[index] }.toSet()
+                val mode = if (modes.checkedRadioButtonId == R.id.tag_filter_match_any) TagMatchMode.ANY else TagMatchMode.ALL
+                applyTagFilter(tags, mode)
+            }
+            .show()
+    }
+
+    private fun applyTagFilter(tags: Set<String>, mode: TagMatchMode) {
+        selectedTagFilters = tags
+        tagMatchMode = mode
+        updateFilterButtonLabels()
+        applyFilter(currentQuery())
     }
 
     private fun showSeriesFilterDialog() {
@@ -857,7 +912,20 @@ class BookshelfActivity : ThemedActivity() {
         return "未读"
     }
 
-    private fun openPicker() {
+    private fun showImportOptions() {
+        AlertDialog.Builder(this)
+            .setTitle("添加书籍")
+            .setItems(arrayOf("选择文件（可多选）", "导入文件夹（含子文件夹）")) { _, which ->
+                if (which == 0) {
+                    openBookFilePicker()
+                } else {
+                    pickBooksDirectory.launch(null)
+                }
+            }
+            .show()
+    }
+
+    private fun openBookFilePicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
         intent.addCategory(Intent.CATEGORY_OPENABLE)
         intent.type = "*/*"
@@ -877,11 +945,28 @@ class BookshelfActivity : ThemedActivity() {
         startActivityForResult(intent, REQUEST_PICK_COVER)
     }
 
-    private fun importBooks(uris: List<Uri>?) {
-        if (uris.isNullOrEmpty()) return
-        showLoading("正在检查 " + uris.size + " 本书籍...")
-        safeExecute({
-            val prepared: MutableList<PreparedBookImport> = ArrayList()
+    private fun importBooks(initialMessage: String, findBooks: () -> List<Uri>) {
+        showLoading(initialMessage)
+        val started = safeExecute({
+            val uris = try {
+                findBooks()
+            } catch (error: Exception) {
+                Log.w(TAG, "扫描导入文件夹失败", error)
+                runOnBookshelfUiThread {
+                    hideLoading()
+                    showToast("无法扫描文件夹：${readableError(error)}")
+                }
+                return@safeExecute
+            }
+            if (uris.isEmpty()) {
+                runOnBookshelfUiThread {
+                    hideLoading()
+                    showToast("没有找到可导入的 TXT、EPUB 或 PDF 文件")
+                }
+                return@safeExecute
+            }
+
+            val prepared = ArrayList<PreparedBookImport>()
             var failCount = 0
             var firstError: String? = null
             for (index in uris.indices) {
@@ -889,6 +974,9 @@ class BookshelfActivity : ThemedActivity() {
                 if (Thread.currentThread().isInterrupted || bookshelfDestroyed) {
                     cleanupPreparedImports(prepared)
                     return@safeExecute
+                }
+                if (index % IMPORT_PROGRESS_INTERVAL == 0) {
+                    runOnBookshelfUiThread { showLoading("正在检查书籍 ${index + 1}/${uris.size}...") }
                 }
                 try {
                     prepared.add(
@@ -905,7 +993,17 @@ class BookshelfActivity : ThemedActivity() {
                     }
                 }
             }
-            val existing = databaseHelper.backfillMissingContentHashes()
+            val existing = try {
+                databaseHelper.backfillMissingContentHashes()
+            } catch (error: Exception) {
+                cleanupPreparedImports(prepared)
+                Log.w(TAG, "读取导入去重数据失败", error)
+                runOnBookshelfUiThread {
+                    hideLoading()
+                    showToast("导入失败：${readableError(error)}")
+                }
+                return@safeExecute
+            }
             val existingCandidates: MutableList<BookDuplicateDetector.Candidate> = ArrayList()
             for (book in existing) {
                 existingCandidates.add(
@@ -940,6 +1038,7 @@ class BookshelfActivity : ThemedActivity() {
                 handlePreparedImports(prepared, duplicates, finalFailCount, finalFirstError)
             }
         }, "prepare imported books")
+        if (!started) hideLoading()
     }
 
     private fun handlePreparedImports(
@@ -987,6 +1086,8 @@ class BookshelfActivity : ThemedActivity() {
             }
             .create()
         dialog.setOnCancelListener { cleanupPreparedImports(prepared) }
+        dialog.setOnDismissListener { duplicateImportDialog = null }
+        duplicateImportDialog = dialog
         dialog.show()
     }
 
@@ -1002,22 +1103,40 @@ class BookshelfActivity : ThemedActivity() {
             return
         }
         showLoading("正在导入 " + prepared.size + " 本书籍...")
-        safeExecute({
+        queuedImports.set(prepared)
+        val started = safeExecute({
+            val books = queuedImports.getAndSet(null) ?: return@safeExecute
             var success = 0
             var failed = previousFailures
             var firstError = previousError
-            val importedBookIds: MutableList<Long> = ArrayList()
-            for (item in prepared) {
-                try {
-                    val bookId = databaseHelper.insertImportedBook(importService.parsePrepared(item.prepared, false))
-                    importedBookIds.add(bookId)
-                    success++
-                } catch (error: Exception) {
-                    failed++
-                    item.prepared.deleteLocalCopy()
-                    if (firstError == null) firstError = readableError(error)
-                    Log.w(TAG, "导入书籍失败: " + item.prepared.displayName, error)
+            val saveIndividually = books.size == 1
+            val warmupBookIds = ArrayList<Long>()
+            try {
+                for ((index, item) in books.withIndex()) {
+                    if (Thread.currentThread().isInterrupted || bookshelfDestroyed) {
+                        cleanupPreparedImports(books.subList(index, books.size))
+                        return@safeExecute
+                    }
+                    if (index % IMPORT_PROGRESS_INTERVAL == 0) {
+                        runOnBookshelfUiThread { showLoading("正在导入书籍 ${index + 1}/${books.size}...") }
+                    }
+                    try {
+                        val importedBook = importService.parsePrepared(item.prepared, false)
+                        val bookId = databaseHelper.insertImportedBook(importedBook, saveImmediately = saveIndividually)
+                        if (books.size <= MAX_INDEX_WARMUP_BOOKS) warmupBookIds.add(bookId)
+                        success++
+                    } catch (error: Exception) {
+                        failed++
+                        item.prepared.deleteLocalCopy()
+                        if (firstError == null) firstError = readableError(error)
+                        Log.w(TAG, "导入书籍失败: " + item.prepared.displayName, error)
+                    }
+                    if (!saveIndividually && (index + 1) % IMPORT_SAVE_INTERVAL == 0) {
+                        databaseHelper.flushDirtyNow()
+                    }
                 }
+            } finally {
+                if (!saveIndividually) databaseHelper.flushDirtyNow()
             }
             val finalSuccess = success
             val finalFailed = failed
@@ -1033,7 +1152,7 @@ class BookshelfActivity : ThemedActivity() {
                 } else {
                     showToast(summary.toString())
                 }
-                for (bookId in importedBookIds) {
+                for (bookId in warmupBookIds) {
                     safeExecute({
                         try {
                             BookSearchIndex(this, databaseHelper).build(bookId) { bookshelfDestroyed }
@@ -1044,6 +1163,10 @@ class BookshelfActivity : ThemedActivity() {
                 }
             }
         }, "parse imported books")
+        if (!started) {
+            queuedImports.getAndSet(null)?.let(::cleanupPreparedImports)
+            hideLoading()
+        }
     }
 
     private fun cleanupPreparedImports(prepared: List<PreparedBookImport>?) {
@@ -1686,8 +1809,13 @@ class BookshelfActivity : ThemedActivity() {
         private const val REQUEST_PICK_BOOK = 1001
         private const val REQUEST_PICK_COVER = 1002
         private const val REQUEST_EXPORT_BOOKS_DIRECTORY = 1003
+        private const val IMPORT_PROGRESS_INTERVAL = 20
+        private const val IMPORT_SAVE_INTERVAL = 50
+        private const val MAX_INDEX_WARMUP_BOOKS = 20
         private const val VIEW_MODE_CARD = "card"
         private const val STATE_HOME_PAGE = "state_home_page"
+        private const val STATE_TAG_FILTERS = "state_tag_filters"
+        private const val STATE_TAG_MATCH_ANY = "state_tag_match_any"
         private const val PROGRESS_PREFETCH_FAILURE_HINT_MS = 3000L
         const val EXTRA_AUTO_OPEN_BOOK_ID = "com.metahumanz.pacilread.EXTRA_AUTO_OPEN_BOOK_ID"
     }

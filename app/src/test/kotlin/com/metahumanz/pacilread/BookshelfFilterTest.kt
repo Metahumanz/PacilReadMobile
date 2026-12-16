@@ -1,5 +1,6 @@
 package com.metahumanz.pacilread
 
+import com.metahumanz.pacilread.BookshelfFilter.TagMatchMode
 import com.metahumanz.pacilread.model.BookRecord
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -7,7 +8,45 @@ import org.junit.Test
 
 class BookshelfFilterTest {
     @Test
-    fun combinesQueryTagSeriesAndStatusWithAnd() {
+    fun searchesPartialTagsAlongsideTitleAndAuthor() {
+        val book = BookRecord().apply {
+            title = "银河帝国"
+            author = "Isaac Asimov"
+            tags = mutableListOf("科幻小说", "Space Opera")
+        }
+
+        assertTrue(BookshelfFilter.matches(book, "科幻", emptySet(), null, null))
+        assertTrue(BookshelfFilter.matches(book, "  SPACE  ", setOf("科幻小说"), null, null))
+        assertFalse(BookshelfFilter.matches(book, "space", setOf("历史"), null, null))
+        assertFalse(BookshelfFilter.matches(book, "历史", emptySet(), null, null))
+        book.tags = null
+        assertTrue(BookshelfFilter.matches(book, "银河", emptySet(), null, null))
+        assertFalse(BookshelfFilter.matches(book, "space", emptySet(), null, null))
+    }
+
+    @Test
+    fun matchesAllOrAnyOfTheSelectedTags() {
+        val book = BookRecord().apply { tags = mutableListOf("科幻", "经典") }
+        val both = setOf("科幻", "经典")
+        val one = setOf("科幻", "历史")
+
+        assertTrue(BookshelfFilter.matches(book, null, both, null, null, TagMatchMode.ALL))
+        assertFalse(BookshelfFilter.matches(book, null, one, null, null, TagMatchMode.ALL))
+        assertTrue(BookshelfFilter.matches(book, null, one, null, null, TagMatchMode.ANY))
+        assertFalse(BookshelfFilter.matches(book, null, setOf("历史", "科"), null, null, TagMatchMode.ANY))
+    }
+
+    @Test
+    fun emptySelectionIncludesUntaggedBooksInEitherMode() {
+        val book = BookRecord().apply { tags = null }
+        for (mode in TagMatchMode.entries) {
+            assertTrue(BookshelfFilter.matches(book, null, emptySet(), null, null, mode))
+            assertFalse(BookshelfFilter.matches(book, null, setOf("科幻", "经典"), null, null, mode))
+        }
+    }
+
+    @Test
+    fun combinesTagModesWithQuerySeriesAndStatus() {
         val book = BookRecord().apply {
             title = "银河帝国"
             author = "Isaac Asimov"
@@ -16,8 +55,12 @@ class BookshelfFilterTest {
             readingStatus = BookRecord.STATUS_READING
         }
 
-        assertTrue(BookshelfFilter.matches(book, "asimov", "科幻", "基地系列", BookRecord.STATUS_READING))
-        assertFalse(BookshelfFilter.matches(book, "asimov", "历史", "基地系列", BookRecord.STATUS_READING))
-        assertFalse(BookshelfFilter.matches(book, "银河", "科幻", "基地系列", BookRecord.STATUS_FINISHED))
+        val tags = setOf("科幻", "经典")
+        for (mode in TagMatchMode.entries) {
+            assertTrue(BookshelfFilter.matches(book, "asimov", tags, "基地系列", BookRecord.STATUS_READING, mode))
+            assertFalse(BookshelfFilter.matches(book, "历史", tags, "基地系列", BookRecord.STATUS_READING, mode))
+            assertFalse(BookshelfFilter.matches(book, "银河", tags, "其他系列", BookRecord.STATUS_READING, mode))
+            assertFalse(BookshelfFilter.matches(book, "银河", tags, "基地系列", BookRecord.STATUS_FINISHED, mode))
+        }
     }
 }

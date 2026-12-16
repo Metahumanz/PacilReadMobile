@@ -43,6 +43,7 @@ open class BookListAdapter(context: Context) : BaseAdapter() {
             holder = ViewHolder().apply {
                 title = itemView.findViewById(R.id.text_title)
                 author = itemView.findViewById(R.id.text_author)
+                tags = itemView.findViewById(R.id.text_tags)
                 currentChapter = itemView.findViewById(R.id.text_current_chapter)
                 recentRead = itemView.findViewById(R.id.text_recent_read)
                 pin = itemView.findViewById(R.id.text_pin)
@@ -61,6 +62,9 @@ open class BookListAdapter(context: Context) : BaseAdapter() {
         holder.card.setBackgroundResource(if (selectedBookIds.contains(book.id)) R.drawable.bg_book_selected else R.drawable.bg_app_card)
         holder.title.text = if (book.title.isNullOrBlank()) "未命名书籍" else book.title
         holder.author.text = "作者：${if (book.author.isNullOrBlank()) "未知作者" else book.author}"
+        val tags = book.tags.orEmpty()
+        holder.tags.text = if (tags.isEmpty()) "" else holder.tags.context.getString(R.string.bookshelf_book_tags, tags.joinToString(" · "))
+        holder.tags.visibility = if (tags.isEmpty()) View.GONE else View.VISIBLE
         holder.currentChapter.text = currentChapterText(book)
         holder.recentRead.text = if (book.lastReadAt > 0) {
             "最近阅读：${dateFormat.format(Date(book.lastReadAt))}"
@@ -87,6 +91,7 @@ open class BookListAdapter(context: Context) : BaseAdapter() {
     private class ViewHolder {
         lateinit var title: TextView
         lateinit var author: TextView
+        lateinit var tags: TextView
         lateinit var currentChapter: TextView
         lateinit var recentRead: TextView
         lateinit var pin: TextView

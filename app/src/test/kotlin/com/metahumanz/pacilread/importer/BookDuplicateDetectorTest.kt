@@ -21,4 +21,23 @@ class BookDuplicateDetectorTest {
         assertEquals(BookDuplicateDetector.MatchType.SAME_TITLE_AUTHOR, result["second"])
         assertEquals(BookDuplicateDetector.MatchType.EXACT_CONTENT, result["third"])
     }
+
+    @Test
+    fun tracksBothHashAndIdentityAcrossALargeBatch() {
+        val existing = BookDuplicateDetector.Candidate("old", "已入库", "作者", "original")
+        val incoming = (1..2_000).map { BookDuplicateDetector.Candidate("book-$it", "书籍 $it", "作者", "sha-$it") } + listOf(
+            BookDuplicateDetector.Candidate("same-hash", "新书名", "作者", "original"),
+            BookDuplicateDetector.Candidate("new-hash", "新书名", "作者", "changed"),
+            BookDuplicateDetector.Candidate("same-new-hash", "又一本书", "作者", "changed"),
+        )
+
+        assertEquals(
+            mapOf(
+                "same-hash" to BookDuplicateDetector.MatchType.EXACT_CONTENT,
+                "new-hash" to BookDuplicateDetector.MatchType.SAME_TITLE_AUTHOR,
+                "same-new-hash" to BookDuplicateDetector.MatchType.EXACT_CONTENT,
+            ),
+            BookDuplicateDetector.detect(listOf(existing), incoming),
+        )
+    }
 }
