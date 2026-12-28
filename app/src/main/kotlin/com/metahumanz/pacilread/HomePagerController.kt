@@ -10,6 +10,7 @@ import android.view.animation.PathInterpolator
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sign
 
 internal class HomePagerController(
@@ -21,6 +22,7 @@ internal class HomePagerController(
         fun isTouchBlocked(event: MotionEvent): Boolean
         fun onPageChanged(page: Int, syncFirst: Boolean)
         fun onSelectionChanged()
+        fun onScrollProgress(position: Float, dragging: Boolean) {}
     }
 
     private val touchSlop = pageContainer?.let { ViewConfiguration.get(it.context).scaledTouchSlop } ?: 0
@@ -63,6 +65,7 @@ internal class HomePagerController(
         currentPageValue = page
         normalizeSectionsForPage(page)
         callback.onSelectionChanged()
+        callback.onScrollProgress(indexOfPage(page).toFloat(), false)
     }
 
     private fun normalizeSectionsForPage(visiblePage: Int) {
@@ -78,6 +81,7 @@ internal class HomePagerController(
         if (!activePages.contains(page)) return
         if (page == currentPageValue) {
             callback.onPageChanged(page, syncFirst)
+            callback.onScrollProgress(indexOfPage(page).toFloat(), false)
             return
         }
         val oldPage = currentPageValue
@@ -88,6 +92,55 @@ internal class HomePagerController(
             showImmediate(page)
         }
         callback.onPageChanged(page, syncFirst)
+    }
+
+    /**
+     * 供液态玻璃底栏横向拖拽时实时预览相邻页面位置。
+     */
+    fun scrubToPosition(position: Float) {
+        if (activePages.size <= 1 || pageContainer == null || pageContainer.width <= 0) return
+        cancelAnimation()
+        val clamped = position.coerceIn(0f, (activePages.size - 1).toFloat())
+        val baseIndex = clamped.toInt().coerceIn(0, activePages.size - 1)
+        val nextIndex = min(baseIndex + 1, activePages.size - 1)
+        val fraction = clamped - baseIndex
+        val width = containerWidth().toFloat()
+        for (index in activePages.indices) {
+            val section = callback.sectionForPage(activePages[index]) ?: continue
+            section.animate().cancel()
+            when {
+                index == baseIndex -> {
+                    section.visibility = View.VISIBLE
+                    section.translationX = -fraction * width
+                }
+                index == nextIndex && fraction > 0.001f -> {
+                    section.visibility = View.VISIBLE
+                    section.translationX = (1f - fraction) * width
+                }
+                else -> {
+                    section.visibility = View.GONE
+                    section.translationX = 0f
+                }
+            }
+        }
+        callback.onScrollProgress(clamped, true)
+    }
+
+    /**
+     * 供液态玻璃底栏拖拽松手后平稳落位到目标页。
+     */
+    fun settleFromScrub(targetIndex: Int, syncFirst: Boolean = false) {
+        if (activePages.isEmpty()) return
+        val safeIndex = targetIndex.coerceIn(0, activePages.size - 1)
+        val targetPage = activePages[safeIndex]
+        val previousPage = currentPageValue
+        currentPageValue = targetPage
+        normalizeSectionsForPage(targetPage)
+        callback.onSelectionChanged()
+        callback.onScrollProgress(safeIndex.toFloat(), false)
+        if (targetPage != previousPage || syncFirst) {
+            callback.onPageChanged(targetPage, syncFirst)
+        }
     }
 
     fun handleTouchEvent(event: MotionEvent): Boolean {
@@ -163,7 +216,9 @@ internal class HomePagerController(
             return
         }
         val width = containerWidth()
-        val direction = if (activePages.indexOf(newPage) > activePages.indexOf(oldPage)) 1 else -1
+        val oldIndex = indexOfPage(oldPage).toFloat()
+        val newIndex = indexOfPage(newPage).toFloat()
+        val direction = if (newIndex > oldIndex) 1 else -1
         oldSection.animate().cancel()
         newSection.animate().cancel()
         oldSection.visibility = View.VISIBLE
@@ -177,11 +232,14 @@ internal class HomePagerController(
             -direction * width.toFloat(),
             direction * width.toFloat(),
             0f,
+            oldIndex,
+            newIndex,
             duration,
             pageSwitchInterpolator,
         ) {
             normalizeSectionsForPage(newPage)
             callback.onSelectionChanged()
+            callback.onScrollProgress(newIndex, false)
         }
         callback.onSelectionChanged()
     }
@@ -190,6 +248,8 @@ internal class HomePagerController(
         val targetIndex = activePages.indexOf(currentPageValue) + direction
         return if (targetIndex < 0 || targetIndex >= activePages.size) -1 else activePages[targetIndex]
     }
+
+    private fun indexOfPage(page: Int): Int = activePages.indexOf(page).coerceAtLeast(0)
 
     private fun prepareSwipe() {
         callback.sectionForPage(currentPageValue)?.let { current ->
@@ -209,13 +269,18 @@ internal class HomePagerController(
         val current = callback.sectionForPage(currentPageValue) ?: return
         val width = containerWidth()
         val clamped = max(-width.toFloat(), min(width.toFloat(), deltaX))
+        val currentIndex = indexOfPage(currentPageValue).toFloat()
         if (edgeDragging) {
             current.translationX = clamped * EDGE_RESISTANCE
+            val edgeShift = (-clamped / width.toFloat()) * EDGE_RESISTANCE * 0.65f
+            callback.onScrollProgress(currentIndex + edgeShift, true)
             return
         }
         val target = callback.sectionForPage(pendingPage) ?: return
         current.translationX = clamped
         target.translationX = pendingDirection * width + clamped
+        val progress = (-clamped / width.toFloat()).coerceIn(-1f, 1f)
+        callback.onScrollProgress(currentIndex + progress, true)
     }
 
     private fun finishSwipe(deltaX: Float) {
@@ -232,6 +297,10 @@ internal class HomePagerController(
             return
         }
         val width = containerWidth()
+        val currentIndex = indexOfPage(currentPageValue).toFloat()
+        val targetIndex = indexOfPage(pendingPage).toFloat()
+        val currentFraction = (-current.translationX / width.toFloat()).coerceIn(-1f, 1f)
+        val fromPos = currentIndex + currentFraction
         val commit = abs(deltaX) > width * COMMIT_DISTANCE_RATIO ||
             (abs(velocityX) > COMMIT_VELOCITY_PX_PER_MS && velocityX.sign == -pendingDirection.toFloat())
         val targetPage = pendingPage
@@ -246,11 +315,14 @@ internal class HomePagerController(
                 -pendingDirection * width.toFloat(),
                 targetFrom,
                 0f,
+                fromPos,
+                targetIndex,
                 SETTLE_ANIMATION_DURATION,
                 pageSwitchInterpolator,
             ) {
                 normalizeSectionsForPage(targetPage)
                 callback.onSelectionChanged()
+                callback.onScrollProgress(targetIndex, false)
             }
             callback.onPageChanged(targetPage, false)
             callback.onSelectionChanged()
@@ -262,11 +334,14 @@ internal class HomePagerController(
                 0f,
                 target.translationX,
                 pendingDirection * width.toFloat(),
+                fromPos,
+                currentIndex,
                 REBOUND_ANIMATION_DURATION,
                 pageReboundInterpolator,
             ) {
                 normalizeSectionsForPage(currentPageValue)
                 callback.onSelectionChanged()
+                callback.onScrollProgress(currentIndex, false)
             }
         }
         resetSwipe()
@@ -274,15 +349,21 @@ internal class HomePagerController(
 
     private fun reboundCurrentPage() {
         val current = callback.sectionForPage(currentPageValue) ?: return
+        val currentIndex = indexOfPage(currentPageValue).toFloat()
+        val width = containerWidth().toFloat()
+        val fromPos = currentIndex + (-current.translationX / width)
         animateSingle(
             current,
             current.translationX,
             0f,
+            fromPos,
+            currentIndex,
             REBOUND_ANIMATION_DURATION,
             pageReboundInterpolator,
         ) {
             normalizeSectionsForPage(currentPageValue)
             callback.onSelectionChanged()
+            callback.onScrollProgress(currentIndex, false)
         }
     }
 
@@ -300,6 +381,8 @@ internal class HomePagerController(
         firstTo: Float,
         secondFrom: Float,
         secondTo: Float,
+        positionFrom: Float,
+        positionTo: Float,
         duration: Long,
         interpolator: Interpolator,
         endAction: Runnable?,
@@ -312,6 +395,7 @@ internal class HomePagerController(
                 val progress = animation.animatedValue as Float
                 first.translationX = lerp(firstFrom, firstTo, progress)
                 second.translationX = lerp(secondFrom, secondTo, progress)
+                callback.onScrollProgress(lerp(positionFrom, positionTo, progress), false)
             }
             valueAnimator.addListener(SimpleAnimatorListener(endAction))
             valueAnimator.start()
@@ -322,6 +406,8 @@ internal class HomePagerController(
         view: View,
         from: Float,
         to: Float,
+        positionFrom: Float,
+        positionTo: Float,
         duration: Long,
         interpolator: Interpolator,
         endAction: Runnable?,
@@ -331,7 +417,9 @@ internal class HomePagerController(
             valueAnimator.duration = duration
             valueAnimator.interpolator = interpolator
             valueAnimator.addUpdateListener { animation ->
-                view.translationX = lerp(from, to, animation.animatedValue as Float)
+                val progress = animation.animatedValue as Float
+                view.translationX = lerp(from, to, progress)
+                callback.onScrollProgress(lerp(positionFrom, positionTo, progress), false)
             }
             valueAnimator.addListener(SimpleAnimatorListener(endAction))
             valueAnimator.start()
@@ -394,5 +482,9 @@ internal class HomePagerController(
         const val EDGE_RESISTANCE = 0.22f
         const val COMMIT_DISTANCE_RATIO = 0.23f
         const val COMMIT_VELOCITY_PX_PER_MS = 0.62f
+
+        @Suppress("unused")
+        fun nearestIndex(position: Float, count: Int): Int =
+            position.roundToInt().coerceIn(0, max(0, count - 1))
     }
 }

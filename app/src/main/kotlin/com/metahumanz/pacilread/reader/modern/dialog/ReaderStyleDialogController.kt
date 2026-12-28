@@ -26,6 +26,9 @@ import com.metahumanz.pacilread.reader.modern.theme.ReaderDisplayModeHelper
 import com.metahumanz.pacilread.reader.modern.theme.ReaderThemePalette
 import com.metahumanz.pacilread.reader.modern.ui.ReaderChromeController
 import com.metahumanz.pacilread.reader.modern.ui.ReaderStyleController
+import android.content.Intent
+import com.metahumanz.pacilread.SettingsActivity
+import com.metahumanz.pacilread.theme.ThemeBridgeSyncHelper
 import com.metahumanz.pacilread.theme.ThemeModeHelper
 import com.metahumanz.pacilread.ui.GlassUiHelper
 import com.metahumanz.pacilread.ui.HsvColorPlaneView
@@ -108,7 +111,7 @@ class ReaderStyleDialogController(
             style.updateTextColorPreview(
                 refs.textColorValue,
                 ReaderOptionCatalog.READER_TEXT_COLOR_KEYS[refs.textColorSpinner.selectedItemPosition],
-                ReaderThemePalette.from(effectiveReaderThemeForDialog(selectedReaderTheme[0])),
+                ReaderThemePalette.from(effectiveReaderThemeForDialog(selectedReaderTheme[0]), runtime.settingsStore),
             )
         }
         refreshTextColorPreview.run()
@@ -229,6 +232,59 @@ class ReaderStyleDialogController(
         contentView.findViewById<View>(R.id.style_button_save_theme).setOnClickListener {
             promptSaveTheme(Runnable { renderThemeRows(refs.customThemeList, dialog, refs, selectedReaderTheme) })
         }
+
+        val syncFromAppBtn = contentView.findViewById<Button?>(R.id.style_button_sync_from_app)
+        val syncToAppBtn = contentView.findViewById<Button?>(R.id.style_button_sync_to_app)
+        val undoBridgeBtn = contentView.findViewById<Button?>(R.id.style_button_undo_bridge)
+        val openStudioBtn = contentView.findViewById<Button?>(R.id.style_button_open_theme_studio)
+        val refreshUndoState = {
+            val canUndo = ThemeBridgeSyncHelper.canUndoAppThemeToReader(runtime.settingsStore) ||
+                ThemeBridgeSyncHelper.canUndoReaderThemeToApp(runtime.settingsStore)
+            undoBridgeBtn?.isEnabled = canUndo
+            undoBridgeBtn?.alpha = if (canUndo) 1f else 0.45f
+        }
+        refreshUndoState()
+        syncFromAppBtn?.setOnClickListener {
+            ThemeBridgeSyncHelper.applyAppThemeToReader(runtime.settingsStore, ThemeModeHelper.resolveAppTokens(activity))
+            selectedReaderTheme[0] = ThemeBridgeSyncHelper.READER_THEME_APP_SYNC
+            refs.backgroundText.text = style.currentBackgroundLabel()
+            refreshTextColorPreview.run()
+            style.applyReaderSettings()
+            refreshUndoState()
+            ui.showToast("已将应用界面样式套用到阅读正文")
+        }
+        syncToAppBtn?.setOnClickListener {
+            val palette = ReaderDisplayModeHelper.resolvePalette(activity, runtime.settingsStore)
+            ThemeBridgeSyncHelper.applyReaderThemeToApp(
+                store = runtime.settingsStore,
+                readerBgColor = palette.backgroundColor,
+                readerTextColor = palette.textColor,
+                readerFontFamily = runtime.settingsStore.readerFontFamily,
+            )
+            ThemeModeHelper.invalidateCache()
+            activity.applyReaderUiThemeWithoutRecreate()
+            refreshUndoState()
+            ui.showToast("已从正文「${palette.displayName}」同步到应用界面")
+        }
+        undoBridgeBtn?.setOnClickListener {
+            val undoneReader = ThemeBridgeSyncHelper.undoAppThemeToReader(runtime.settingsStore)
+            val undoneApp = if (!undoneReader) ThemeBridgeSyncHelper.undoReaderThemeToApp(runtime.settingsStore) else false
+            if (undoneReader || undoneApp) {
+                ThemeModeHelper.invalidateCache()
+                selectedReaderTheme[0] = runtime.settingsStore.readerTheme
+                refs.backgroundText.text = style.currentBackgroundLabel()
+                refreshTextColorPreview.run()
+                style.applyReaderSettings()
+                if (undoneApp) activity.applyReaderUiThemeWithoutRecreate()
+                refreshUndoState()
+                ui.showToast(if (undoneReader) "已撤销正文样式套用" else "已撤销界面主题同步")
+            }
+        }
+        openStudioBtn?.setOnClickListener {
+            dialog.dismiss()
+            activity.startActivity(Intent(activity, SettingsActivity::class.java))
+        }
+
         dialogSupport.showImmersiveFullscreenDialog(dialog, state.controlsVisible)
         contentView.requestApplyInsets()
         renderThemeRows(refs.customThemeList, dialog, refs, selectedReaderTheme)
@@ -347,7 +403,7 @@ class ReaderStyleDialogController(
                         style.updateTextColorPreview(
                             refs.textColorValue,
                             ReaderOptionCatalog.READER_TEXT_COLOR_KEYS[refs.textColorSpinner.selectedItemPosition],
-                            ReaderThemePalette.from(effectiveReaderThemeForDialog(selectedReaderTheme[0])),
+                            ReaderThemePalette.from(effectiveReaderThemeForDialog(selectedReaderTheme[0]), runtime.settingsStore),
                         )
                     }
                     val autoApply = buildAutoApply(refs, selectedReaderTheme, refreshTextColorPreview)
@@ -416,6 +472,8 @@ class ReaderStyleDialogController(
             rgbText.text = "RGB: $red, $green, $blue"
             hexText.text = String.format("HEX: #%02X%02X%02X", red, green, blue)
             colorPreview.setBackgroundColor(color)
+        // 确保弹窗内预览块不被背景样式重绘
+        colorPreview.invalidate()
         }
         updatePreview.run()
         colorPlane.setOnColorChangeListener { updatePreview.run() }
@@ -434,6 +492,11 @@ class ReaderStyleDialogController(
             onApply?.run()
         }
         dialogSupport.showStyledDialog(dialog)
+        // 避免弹窗动态着色覆盖实时字色预览色块
+        colorPlane.setTag(R.id.tag_dynamic_surface_role, null)
+        colorPlane.background = null
+        colorPreview.setTag(R.id.tag_dynamic_surface_role, null)
+        updatePreview.run()
     }
 
     private fun updateStyleLabels(refs: StyleDialogViews) {

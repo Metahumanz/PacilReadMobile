@@ -155,6 +155,69 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- 搜索栏下方直接横向平铺常用标签条，免弹窗一键多选 -->
+        <LinearLayout
+            android:id="@+id/layout_bookshelf_tag_strip_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <HorizontalScrollView
+                android:id="@+id/scroll_bookshelf_tag_strip"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:overScrollMode="never"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/layout_bookshelf_tag_strip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <Button
+                android:id="@+id/button_tag_match_mode"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_app_primary_button"
+                android:minWidth="36dp"
+                android:minHeight="0dp"
+                android:paddingStart="10dp"
+                android:paddingTop="0dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="0dp"
+                android:text="且"
+                android:textAllCaps="false"
+                android:textColor="?attr/themeColorAppButtonPrimaryText"
+                android:textSize="11.5sp"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/button_tag_filter_more"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_app_outline_button"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="10dp"
+                android:paddingTop="0dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="0dp"
+                android:text="全部 ▾"
+                android:textAllCaps="false"
+                android:textColor="?attr/themeColorAppButtonOutlineText"
+                android:textSize="11.5sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -163,26 +226,9 @@
             android:orientation="horizontal">
 
             <Button
-                android:id="@+id/button_filter_tag"
-                android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_app_outline_button"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:padding="0dp"
-                android:text="@string/bookshelf_tag_filter"
-                android:textAllCaps="false"
-                android:textColor="?attr/themeColorAppButtonOutlineText"
-                android:textSize="12sp" />
-
-            <Button
                 android:id="@+id/button_filter_series"
                 android:layout_width="0dp"
                 android:layout_height="38dp"
-                android:layout_marginStart="6dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_app_outline_button"
                 android:ellipsize="end"
@@ -214,7 +260,7 @@
 
             <Button
                 android:id="@+id/button_filter_clear"
-                android:layout_width="44dp"
+                android:layout_width="52dp"
                 android:layout_height="38dp"
                 android:layout_marginStart="6dp"
                 android:background="@drawable/bg_app_soft_button"
@@ -224,7 +270,8 @@
                 android:text="清除"
                 android:textAllCaps="false"
                 android:textColor="?attr/themeColorAppButtonSecondaryText"
-                android:textSize="11sp" />
+                android:textSize="11.5sp"
+                android:visibility="gone" />
         </LinearLayout>
 
         <TextView

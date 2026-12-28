@@ -398,7 +398,11 @@ class JsonDatabase private constructor(context: Context) {
     }
 
     /** Batch callers that defer saving must call [flushDirtyNow] before reporting completion. */
-    fun insertImportedBook(importedBook: ImportedBook, saveImmediately: Boolean = true): Long {
+    fun insertImportedBook(
+        importedBook: ImportedBook,
+        saveImmediately: Boolean = true,
+        initialTags: List<String> = emptyList(),
+    ): Long {
         ensureLoaded()
         lock.writeLock().lock()
         try {
@@ -418,7 +422,12 @@ class JsonDatabase private constructor(context: Context) {
             book.progressIndex = 0
             book.progressOffset = 0
             book.lastReadAt = now
-            book.tags = ArrayList()
+            val sanitizedTags = ArrayList<String>()
+            for (raw in initialTags) {
+                val tag = raw.trim()
+                if (tag.isNotEmpty() && !sanitizedTags.contains(tag)) sanitizedTags.add(tag)
+            }
+            book.tags = sanitizedTags
             book.series = ""
             book.seriesIndex = null
             book.readingStatus = BookRecord.STATUS_UNREAD

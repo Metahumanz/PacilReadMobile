@@ -91,7 +91,10 @@ object ReaderDisplayModeHelper {
     fun isReaderDark(context: Context?): Boolean = ThemeModeHelper.MODE_DARK == ThemeModeHelper.getResolvedReaderBucket(context)
 
     @JvmStatic
-    fun isAutoNightActive(context: Context?, settingsStore: SettingsStore?): Boolean = settingsStore != null && isReaderDark(context)
+    fun isAutoNightActive(context: Context?, settingsStore: SettingsStore?): Boolean =
+        settingsStore != null && isReaderDark(context) &&
+            !(settingsStore.readerTheme == com.metahumanz.pacilread.theme.ThemeBridgeSyncHelper.READER_THEME_APP_SYNC &&
+                com.metahumanz.pacilread.theme.DynamicPaletteEngine.isDark(settingsStore.readerSyncedBgColor))
 
     @JvmStatic
     fun hasCustomReaderVisuals(settingsStore: SettingsStore?): Boolean {
@@ -109,5 +112,5 @@ object ReaderDisplayModeHelper {
 
     @JvmStatic
     fun resolvePalette(context: Context?, settingsStore: SettingsStore?): ReaderThemePalette =
-        ReaderThemePalette.from(resolveReaderThemeKey(context, settingsStore))
+        ReaderThemePalette.from(resolveReaderThemeKey(context, settingsStore), settingsStore)
 }

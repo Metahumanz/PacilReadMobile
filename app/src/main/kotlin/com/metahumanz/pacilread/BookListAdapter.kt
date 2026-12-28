@@ -6,8 +6,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import com.metahumanz.pacilread.model.BookRecord
+import com.metahumanz.pacilread.theme.AppThemeStylist
+import com.metahumanz.pacilread.theme.DynamicPaletteEngine
+import com.metahumanz.pacilread.theme.ThemeModeHelper
 import com.metahumanz.pacilread.ui.BookCoverViewHelper
 import java.text.DateFormat
 import java.util.Date
@@ -43,7 +47,7 @@ open class BookListAdapter(context: Context) : BaseAdapter() {
             holder = ViewHolder().apply {
                 title = itemView.findViewById(R.id.text_title)
                 author = itemView.findViewById(R.id.text_author)
-                tags = itemView.findViewById(R.id.text_tags)
+                tagsContainer = itemView.findViewById(R.id.layout_tags_container)
                 currentChapter = itemView.findViewById(R.id.text_current_chapter)
                 recentRead = itemView.findViewById(R.id.text_recent_read)
                 pin = itemView.findViewById(R.id.text_pin)
@@ -59,12 +63,24 @@ open class BookListAdapter(context: Context) : BaseAdapter() {
         }
 
         val book = getItem(position)
-        holder.card.setBackgroundResource(if (selectedBookIds.contains(book.id)) R.drawable.bg_book_selected else R.drawable.bg_app_card)
+        val tokens = ThemeModeHelper.resolveAppTokens(parent.context)
+        val selected = selectedBookIds.contains(book.id)
+        AppThemeStylist.applyToHierarchyIfNeeded(parent.context, itemView, tokens)
+        val density = parent.context.resources.displayMetrics.density
+        holder.card.background = if (selected) {
+            AppThemeStylist.createRoundedDrawable(
+                fillColor = DynamicPaletteEngine.blend(tokens.appSurface, tokens.primary, if (tokens.isDark) 0.16f else 0.08f),
+                strokeColor = tokens.primary,
+                strokeWidthPx = Math.max(2, Math.round(density * 1.8f)),
+                radiusPx = tokens.cardRadiusDp * density,
+            )
+        } else {
+            AppThemeStylist.createSurfaceDrawable(parent.context, tokens, AppThemeStylist.ROLE_CARD)
+        }
+        holder.card.setTag(R.id.tag_dynamic_surface_role, AppThemeStylist.ROLE_CARD)
         holder.title.text = if (book.title.isNullOrBlank()) "未命名书籍" else book.title
         holder.author.text = "作者：${if (book.author.isNullOrBlank()) "未知作者" else book.author}"
-        val tags = book.tags.orEmpty()
-        holder.tags.text = if (tags.isEmpty()) "" else holder.tags.context.getString(R.string.bookshelf_book_tags, tags.joinToString(" · "))
-        holder.tags.visibility = if (tags.isEmpty()) View.GONE else View.VISIBLE
+        BookGridAdapter.bindTagCapsules(holder.tagsContainer, book.tags.orEmpty(), tokens, maxVisible = 3)
         holder.currentChapter.text = currentChapterText(book)
         holder.recentRead.text = if (book.lastReadAt > 0) {
             "最近阅读：${dateFormat.format(Date(book.lastReadAt))}"
@@ -91,7 +107,7 @@ open class BookListAdapter(context: Context) : BaseAdapter() {
     private class ViewHolder {
         lateinit var title: TextView
         lateinit var author: TextView
-        lateinit var tags: TextView
+        lateinit var tagsContainer: LinearLayout
         lateinit var currentChapter: TextView
         lateinit var recentRead: TextView
         lateinit var pin: TextView

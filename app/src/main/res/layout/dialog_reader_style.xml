@@ -623,6 +623,78 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
+            android:text="与界面主题互通"
+            android:textColor="?attr/themeColorOnSurface"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/style_button_sync_from_app"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/bg_outline_button"
+                android:minHeight="42dp"
+                android:text="套用界面样式"
+                android:textAllCaps="false"
+                android:textColor="?attr/themeColorPrimary"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/style_button_sync_to_app"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_outline_button"
+                android:minHeight="42dp"
+                android:text="同步到界面"
+                android:textAllCaps="false"
+                android:textColor="?attr/themeColorPrimary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/style_button_undo_bridge"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/bg_outline_button"
+                android:minHeight="40dp"
+                android:text="撤销上次套用"
+                android:textAllCaps="false"
+                android:textColor="?attr/themeColorOnSurface"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/style_button_open_theme_studio"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_primary_button"
+                android:minHeight="40dp"
+                android:text="主题工坊 →"
+                android:textAllCaps="false"
+                android:textColor="?attr/themeColorAppButtonPrimaryText"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
             android:text="自定义主题"
             android:textColor="?attr/themeColorOnSurface"
             android:textStyle="bold" />

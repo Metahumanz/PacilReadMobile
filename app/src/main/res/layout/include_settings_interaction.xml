@@ -367,21 +367,36 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:background="@drawable/bg_app_primary_button"
-                android:text="图标"
+                android:text="仅图标"
                 android:textAllCaps="false"
-                android:textColor="?attr/themeColorAppButtonPrimaryText" />
+                android:textColor="?attr/themeColorAppButtonPrimaryText"
+                android:textSize="13sp" />
 
             <Button
                 android:id="@+id/button_home_nav_text"
                 style="@style/AppChromeCompactToggleButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="6dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_app_outline_button"
-                android:text="文字"
+                android:text="仅文字"
                 android:textAllCaps="false"
-                android:textColor="?attr/themeColorAppButtonOutlineText" />
+                android:textColor="?attr/themeColorAppButtonOutlineText"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/button_home_nav_both"
+                style="@style/AppChromeCompactToggleButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_app_outline_button"
+                android:text="图标+文字"
+                android:textAllCaps="false"
+                android:textColor="?attr/themeColorAppButtonOutlineText"
+                android:textSize="13sp" />
         </LinearLayout>
 
         <TextView

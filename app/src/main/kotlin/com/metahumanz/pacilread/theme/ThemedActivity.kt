@@ -8,8 +8,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.metahumanz.pacilread.ui.EdgeToEdgeHelper
 
 abstract class ThemedActivity : AppCompatActivity() {
-    private var appliedThemeBucket: String = ThemeModeHelper.MODE_LIGHT
-    private var appliedStyleVariant: String = ThemeModeHelper.LIGHT_STYLE_YUNBAI
+    private var appliedThemeSignature: String = ""
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(ThemeModeHelper.wrapForApp(newBase))
@@ -17,33 +16,38 @@ abstract class ThemedActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeModeHelper.resolveAppThemeResId(this))
-        appliedThemeBucket = ThemeModeHelper.getResolvedAppBucket(this)
-        appliedStyleVariant = ThemeModeHelper.getResolvedAppStyleVariant(this)
+        appliedThemeSignature = ThemeModeHelper.getAppThemeSignature(this)
         super.onCreate(savedInstanceState)
         EdgeToEdgeHelper.configure(this)
     }
 
     override fun setContentView(layoutResID: Int) {
         super.setContentView(layoutResID)
-        EdgeToEdgeHelper.applySystemBarPaddingToContentRoot(this)
+        applyDynamicThemeToWindow()
     }
 
     override fun setContentView(view: View?) {
         super.setContentView(view)
-        EdgeToEdgeHelper.applySystemBarPaddingToContentRoot(this)
+        applyDynamicThemeToWindow()
     }
 
     override fun setContentView(view: View?, params: ViewGroup.LayoutParams?) {
         super.setContentView(view, params)
-        EdgeToEdgeHelper.applySystemBarPaddingToContentRoot(this)
+        applyDynamicThemeToWindow()
     }
 
     override fun onResume() {
         super.onResume()
-        val desiredBucket = ThemeModeHelper.getResolvedAppBucket(this)
-        val desiredStyleVariant = ThemeModeHelper.getResolvedAppStyleVariant(this)
-        if (desiredBucket != appliedThemeBucket || desiredStyleVariant != appliedStyleVariant) recreate()
+        val desiredSignature = ThemeModeHelper.getAppThemeSignature(this)
+        if (desiredSignature != appliedThemeSignature) recreate()
     }
 
-    protected fun isDarkAppTheme(): Boolean = ThemeModeHelper.isDark(resources)
+    protected fun applyDynamicThemeToWindow(tokens: AppThemeTokens = ThemeModeHelper.resolveAppTokens(this)) {
+        appliedThemeSignature = tokens.signature
+        EdgeToEdgeHelper.applySystemBarPaddingToContentRoot(this)
+        AppThemeStylist.applyToActivity(this, tokens)
+        EdgeToEdgeHelper.configure(this)
+    }
+
+    protected fun isDarkAppTheme(): Boolean = ThemeModeHelper.resolveAppTokens(this).isDark
 }

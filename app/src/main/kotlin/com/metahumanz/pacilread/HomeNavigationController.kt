@@ -28,12 +28,20 @@ class HomeNavigationController(
     private val sidebarBookmarksButton: View? = activity.findViewById(R.id.button_home_sidebar_bookmarks)
     private val sidebarSettingsButton: View? = activity.findViewById(R.id.button_home_sidebar_settings)
     private val resolver = HomeNavigationResolver(activity, settingsStore, rootView)
+    private lateinit var pagerController: HomePagerController
     private val bottomNavigationController = HomeBottomNavigationController(
         activity,
         settingsStore,
         resolver,
         object : HomeBottomNavigationController.Callback {
             override fun onBottomPageSelected(page: Int) = selectHomePage(page, true, page == PAGE_STATS)
+            override fun onBottomScrubPosition(position: Float) {
+                pagerController.scrubToPosition(position)
+            }
+            override fun onBottomScrubFinished(targetIndex: Int) {
+                val targetPage = activePages.getOrNull(targetIndex) ?: PAGE_BOOKSHELF
+                pagerController.settleFromScrub(targetIndex, targetPage == PAGE_STATS)
+            }
         },
     )
     private val sidebarController = HomeSidebarController(
@@ -41,25 +49,30 @@ class HomeNavigationController(
         settingsStore,
         resolver,
     ) { page, animate -> selectHomePage(page, animate, page == PAGE_STATS) }
-    private val pagerController = HomePagerController(pageContainer, object : HomePagerController.Callback {
-        override fun sectionForPage(page: Int): View? = this@HomeNavigationController.sectionForPage(page)
-
-        override fun isTouchBlocked(event: MotionEvent): Boolean =
-            loadingLayout == null || loadingLayout.visibility == View.VISIBLE ||
-                bottomNavigationController.isTouchInBottomNavigation(event)
-
-        override fun onPageChanged(page: Int, syncFirst: Boolean) {
-            currentPage = page
-            callback.onHomePageSelected(page, syncFirst || page == PAGE_STATS)
-        }
-
-        override fun onSelectionChanged() = updateNavigationSelection()
-    })
 
     private var currentPage = PAGE_BOOKSHELF
     private var effectiveMode = HomeNavigationResolver.MODE_BOTTOM
 
     init {
+        pagerController = HomePagerController(pageContainer, object : HomePagerController.Callback {
+            override fun sectionForPage(page: Int): View? = this@HomeNavigationController.sectionForPage(page)
+
+            override fun isTouchBlocked(event: MotionEvent): Boolean =
+                loadingLayout == null || loadingLayout.visibility == View.VISIBLE ||
+                    bottomNavigationController.isTouchInBottomNavigation(event)
+
+            override fun onPageChanged(page: Int, syncFirst: Boolean) {
+                currentPage = page
+                callback.onHomePageSelected(page, syncFirst || page == PAGE_STATS)
+                bottomNavigationController.requestBackdropRefresh()
+            }
+
+            override fun onSelectionChanged() = updateNavigationSelection()
+
+            override fun onScrollProgress(position: Float, dragging: Boolean) {
+                bottomNavigationController.updateScrollProgress(position, dragging)
+            }
+        })
         bindSidebarMenuButtons()
         setup()
     }
@@ -83,6 +96,7 @@ class HomeNavigationController(
         updateSidebarMenuButtons()
         pagerController.showImmediate(currentPage)
         currentPage = pagerController.currentPage
+        bottomNavigationController.requestBackdropRefresh()
     }
 
     fun onBackPressed(): Boolean {

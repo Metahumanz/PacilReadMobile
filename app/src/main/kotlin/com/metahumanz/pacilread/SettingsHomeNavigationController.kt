@@ -31,6 +31,7 @@ class SettingsHomeNavigationController(
     private val homeFixedSidebarIconsButton: Button? = activity.findViewById(R.id.button_home_fixed_sidebar_icons)
     private val homeNavIconsButton: Button? = activity.findViewById(R.id.button_home_nav_icons)
     private val homeNavTextButton: Button? = activity.findViewById(R.id.button_home_nav_text)
+    private val homeNavBothButton: Button? = activity.findViewById(R.id.button_home_nav_both)
     private var homeNavCustomExpanded = false
     private var selectedHomeBottomNavStyle = "icons"
     private var selectedPortraitHomeNavigationMode = "auto"
@@ -55,6 +56,10 @@ class SettingsHomeNavigationController(
 
     fun saveValues() {
         settingsStore.homeBottomNavStyle = selectedHomeBottomNavStyle
+        val config = settingsStore.getAppThemeConfig()
+        if (config.liquidGlassNavLabelMode != selectedHomeBottomNavStyle) {
+            settingsStore.saveAppThemeConfig(config.copy(liquidGlassNavLabelMode = selectedHomeBottomNavStyle))
+        }
         settingsStore.portraitHomeNavigationMode = selectedPortraitHomeNavigationMode
         settingsStore.landscapeHomeNavigationMode = selectedLandscapeHomeNavigationMode
         settingsStore.homeSidebarPresentation = selectedHomeSidebarPresentation
@@ -81,6 +86,7 @@ class SettingsHomeNavigationController(
         homeFixedSidebarIconsButton?.setOnClickListener { selectHomeFixedSidebarStyle("icons") }
         homeNavIconsButton?.setOnClickListener { selectHomeBottomNavStyle("icons") }
         homeNavTextButton?.setOnClickListener { selectHomeBottomNavStyle("text") }
+        homeNavBothButton?.setOnClickListener { selectHomeBottomNavStyle("both") }
     }
 
     private fun selectHomeBottomNavStyle(style: String) {
@@ -127,6 +133,7 @@ class SettingsHomeNavigationController(
     private fun updateHomeNavStyleButtons() {
         AppUiUtils.styleToggleButton(activity, homeNavIconsButton, selectedHomeBottomNavStyle == "icons")
         AppUiUtils.styleToggleButton(activity, homeNavTextButton, selectedHomeBottomNavStyle == "text")
+        AppUiUtils.styleToggleButton(activity, homeNavBothButton, selectedHomeBottomNavStyle == "both")
     }
 
     private fun updateHomeNavigationModeButtons() {

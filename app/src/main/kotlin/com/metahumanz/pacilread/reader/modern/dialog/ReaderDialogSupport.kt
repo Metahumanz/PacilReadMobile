@@ -22,6 +22,7 @@ import com.metahumanz.pacilread.R
 import com.metahumanz.pacilread.reader.modern.ModernReaderActivity
 import com.metahumanz.pacilread.reader.modern.ReaderRuntime
 import com.metahumanz.pacilread.reader.modern.ReaderUiUtils
+import com.metahumanz.pacilread.theme.AppThemeStylist
 import com.metahumanz.pacilread.theme.ThemeModeHelper
 import com.metahumanz.pacilread.ui.GlassUiHelper
 import com.metahumanz.pacilread.ui.LaunchSourceTransition
@@ -65,7 +66,9 @@ class ReaderDialogSupport(
         window?.setBackgroundDrawableResource(android.R.color.transparent)
         val registration = installPredictiveDismiss(dialog, window, consumeNextDismissSource())
         dialog.setOnDismissListener { registration.unregister() }
-        GlassUiHelper.applyToHierarchy(activity, dialog.findViewById(android.R.id.content), runtime.settingsStore.glassOpacityPercent)
+        val content = dialog.findViewById<View>(android.R.id.content)
+        AppThemeStylist.applyToDialog(activity, content, forReader = true)
+        GlassUiHelper.applyToHierarchy(activity, content, runtime.settingsStore.glassOpacityPercent)
     }
 
     fun showFullscreenDialog(dialog: AlertDialog) {
@@ -76,7 +79,9 @@ class ReaderDialogSupport(
         }
         val registration = installPredictiveDismiss(dialog, window, consumeNextDismissSource())
         dialog.setOnDismissListener { registration.unregister() }
-        GlassUiHelper.applyToHierarchy(activity, dialog.findViewById(android.R.id.content), runtime.settingsStore.glassOpacityPercent)
+        val content = dialog.findViewById<View>(android.R.id.content)
+        AppThemeStylist.applyToDialog(activity, content, forReader = true)
+        GlassUiHelper.applyToHierarchy(activity, content, runtime.settingsStore.glassOpacityPercent)
     }
 
     @Suppress("DEPRECATION")

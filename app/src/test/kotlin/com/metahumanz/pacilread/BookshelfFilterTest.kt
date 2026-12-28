@@ -2,6 +2,7 @@ package com.metahumanz.pacilread
 
 import com.metahumanz.pacilread.BookshelfFilter.TagMatchMode
 import com.metahumanz.pacilread.model.BookRecord
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -62,5 +63,26 @@ class BookshelfFilterTest {
             assertFalse(BookshelfFilter.matches(book, "银河", tags, "其他系列", BookRecord.STATUS_READING, mode))
             assertFalse(BookshelfFilter.matches(book, "银河", tags, "基地系列", BookRecord.STATUS_FINISHED, mode))
         }
+    }
+
+    @Test
+    fun collectsTagCountsSortedByFrequencyThenName() {
+        val b1 = BookRecord().apply { tags = mutableListOf("科幻", "经典", "科幻") }
+        val b2 = BookRecord().apply { tags = mutableListOf("科幻", "历史") }
+        val b3 = BookRecord().apply { tags = mutableListOf("悬疑", " ") }
+        val counts = BookshelfFilter.collectTagCounts(listOf(b1, b2, b3))
+        assertEquals(listOf("科幻" to 2, "历史" to 1, "悬疑" to 1, "经典" to 1), counts)
+    }
+
+    @Test
+    fun countsMatchesForLivePreview() {
+        val b1 = BookRecord().apply { tags = mutableListOf("科幻", "经典") }
+        val b2 = BookRecord().apply { tags = mutableListOf("科幻") }
+        val b3 = BookRecord().apply { tags = mutableListOf("历史") }
+        val books = listOf(b1, b2, b3)
+
+        assertEquals(1, BookshelfFilter.countMatches(books, null, setOf("科幻", "经典"), null, null, TagMatchMode.ALL))
+        assertEquals(2, BookshelfFilter.countMatches(books, null, setOf("科幻", "经典"), null, null, TagMatchMode.ANY))
+        assertEquals(3, BookshelfFilter.countMatches(books, null, emptySet(), null, null, TagMatchMode.ALL))
     }
 }

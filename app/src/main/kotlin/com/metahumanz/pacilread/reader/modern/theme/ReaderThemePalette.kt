@@ -1,6 +1,9 @@
 package com.metahumanz.pacilread.reader.modern.theme
 
 import com.metahumanz.pacilread.R
+import com.metahumanz.pacilread.storage.SettingsStore
+import com.metahumanz.pacilread.theme.DynamicPaletteEngine
+import com.metahumanz.pacilread.theme.ThemeBridgeSyncHelper
 
 class ReaderThemePalette private constructor(
     @JvmField val backgroundColor: Int,
@@ -12,7 +15,24 @@ class ReaderThemePalette private constructor(
 ) {
     companion object {
         @JvmStatic
-        fun from(key: String?): ReaderThemePalette {
+        fun from(key: String?): ReaderThemePalette = from(key, null)
+
+        @JvmStatic
+        fun from(key: String?, settingsStore: SettingsStore?): ReaderThemePalette {
+            if (key == ThemeBridgeSyncHelper.READER_THEME_APP_SYNC && settingsStore != null) {
+                val bg = DynamicPaletteEngine.opaque(settingsStore.readerSyncedBgColor)
+                val page = DynamicPaletteEngine.opaque(settingsStore.readerSyncedPageColor)
+                val text = DynamicPaletteEngine.ensureContrast(settingsStore.readerSyncedTextColor, page, 4.5)
+                val overlay = DynamicPaletteEngine.withAlpha(page, 0.86f)
+                return ReaderThemePalette(
+                    bg,
+                    page,
+                    text,
+                    overlay,
+                    0,
+                    "随界面",
+                )
+            }
             if (key == "forest") {
                 return ReaderThemePalette(
                     0xFFDCEAD7.toInt(),

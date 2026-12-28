@@ -15,6 +15,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.metahumanz.pacilread.storage.SettingsStore
+import com.metahumanz.pacilread.theme.AppThemeStylist
 import com.metahumanz.pacilread.theme.ThemeModeHelper
 import kotlin.math.abs
 import kotlin.math.max
@@ -87,13 +88,13 @@ internal class HomeSidebarController(
 
     fun updateSelection(page: Int) {
         currentPage = page
+        val tokens = ThemeModeHelper.resolveAppTokens(activity)
         for (row in navRows) {
             val selected = row.page == currentPage
-            row.container.setBackgroundResource(if (selected) R.drawable.bg_nav_item_active else R.drawable.bg_nav_item_idle)
-            val color = ThemeModeHelper.resolveColor(
-                activity,
-                if (selected) R.color.app_nav_text_active else R.color.app_nav_text_idle,
-            )
+            val role = if (selected) AppThemeStylist.ROLE_NAV_ACTIVE else AppThemeStylist.ROLE_NAV_IDLE
+            row.container.setTag(R.id.tag_dynamic_surface_role, role)
+            row.container.background = AppThemeStylist.createSurfaceDrawable(activity, tokens, role)
+            val color = if (selected) tokens.navTextActive else tokens.navTextIdle
             row.icon.setColorFilter(color)
             row.label.setTextColor(color)
         }
@@ -144,7 +145,9 @@ internal class HomeSidebarController(
         val sidebar = fixedSidebar ?: return
         sidebar.removeAllViews()
         sidebar.orientation = LinearLayout.VERTICAL
-        sidebar.setBackgroundResource(R.drawable.bg_sidebar_panel)
+        val tokens = ThemeModeHelper.resolveAppTokens(activity)
+        sidebar.setTag(R.id.tag_dynamic_surface_role, AppThemeStylist.ROLE_SIDEBAR)
+        sidebar.background = AppThemeStylist.createSurfaceDrawable(activity, tokens, AppThemeStylist.ROLE_SIDEBAR)
         sidebar.setPadding(
             AppUiUtils.dp(activity, 10),
             AppUiUtils.dp(activity, 20),
@@ -165,9 +168,11 @@ internal class HomeSidebarController(
             containerParams.width = width
             container.layoutParams = containerParams
         }
+        val tokens = ThemeModeHelper.resolveAppTokens(activity)
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_sidebar_panel)
+            setTag(R.id.tag_dynamic_surface_role, AppThemeStylist.ROLE_SIDEBAR)
+            background = AppThemeStylist.createSurfaceDrawable(activity, tokens, AppThemeStylist.ROLE_SIDEBAR)
             isClickable = true
             setPadding(
                 AppUiUtils.dp(activity, 16),
@@ -191,13 +196,15 @@ internal class HomeSidebarController(
             gravity = if (iconOnly) Gravity.CENTER else Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, AppUiUtils.dp(activity, 18))
         }
+        val tokens = ThemeModeHelper.resolveAppTokens(activity)
         val mark = TextView(activity).apply {
             gravity = Gravity.CENTER
             text = "P"
             textSize = 18f
             setTypeface(null, Typeface.BOLD_ITALIC)
-            setTextColor(ThemeModeHelper.resolveColor(activity, R.color.app_button_primary_text))
-            setBackgroundResource(R.drawable.bg_app_primary_button)
+            setTextColor(tokens.buttonPrimaryText)
+            setTag(R.id.tag_dynamic_surface_role, AppThemeStylist.ROLE_PRIMARY_BUTTON)
+            background = AppThemeStylist.createSurfaceDrawable(activity, tokens, AppThemeStylist.ROLE_PRIMARY_BUTTON)
         }
         brand.addView(mark, LinearLayout.LayoutParams(AppUiUtils.dp(activity, 36), AppUiUtils.dp(activity, 36)))
         if (!iconOnly) {

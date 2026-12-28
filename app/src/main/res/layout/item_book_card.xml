@@ -85,15 +85,14 @@
             android:ellipsize="end"
             android:maxLines="1" />
 
-        <TextView
-            android:id="@+id/text_tags"
-            style="@style/AppChromeCaption"
+        <LinearLayout
+            android:id="@+id/layout_tags_container"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:ellipsize="end"
-            android:lines="1"
-            android:visibility="invisible" />
+            android:layout_marginTop="5dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/text_current_chapter"

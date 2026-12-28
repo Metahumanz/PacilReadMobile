@@ -35,6 +35,17 @@ open class SettingsActivity : ThemedActivity() {
             override fun onSettingsSaved() = Unit
             override fun onLibraryDataRestored() = Unit
             override fun onThemeChanged() = recreate()
+            override fun onThemeChanged(requiresRecreate: Boolean) {
+                if (requiresRecreate) {
+                    recreate()
+                } else {
+                    com.metahumanz.pacilread.theme.ThemeModeHelper.invalidateCache()
+                    val tokens = com.metahumanz.pacilread.theme.ThemeModeHelper.resolveAppTokens(this@SettingsActivity)
+                    com.metahumanz.pacilread.theme.AppThemeStylist.applyToActivity(this@SettingsActivity, tokens)
+                    com.metahumanz.pacilread.ui.EdgeToEdgeHelper.configure(this@SettingsActivity)
+                    settingsController?.bindCurrentValues()
+                }
+            }
         })
 
         findViewById<ImageButton?>(R.id.button_back)?.setOnClickListener {

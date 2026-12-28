@@ -2,4 +2,8 @@
 <resources>
     <item name="tag_glass_background" type="id" />
     <item name="tag_book_cover_request" type="id" />
+    <item name="tag_dynamic_surface_role" type="id" />
+    <item name="tag_dynamic_base_bottom_padding" type="id" />
+    <item name="tag_dynamic_original_typeface_style" type="id" />
+    <item name="tag_dynamic_applied_signature" type="id" />
 </resources>

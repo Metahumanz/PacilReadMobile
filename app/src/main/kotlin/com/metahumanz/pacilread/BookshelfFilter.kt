@@ -31,6 +31,45 @@ object BookshelfFilter {
         return queryMatch && tagMatch && seriesMatch && statusMatch
     }
 
+    /**
+     * 统计书架中每个标签对应的书籍数量，按数量降序、名称升序排列。
+     */
+    @JvmStatic
+    fun collectTagCounts(books: List<BookRecord>): List<Pair<String, Int>> {
+        val counts = HashMap<String, Int>()
+        for (book in books) {
+            val seenForBook = HashSet<String>()
+            for (raw in book.tags.orEmpty()) {
+                val tag = raw.trim()
+                if (tag.isNotEmpty() && seenForBook.add(tag)) {
+                    counts[tag] = (counts[tag] ?: 0) + 1
+                }
+            }
+        }
+        return counts.entries
+            .map { it.key to it.value }
+            .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first.lowercase(Locale.ROOT) })
+    }
+
+    /**
+     * 计算指定筛选条件下匹配的书籍数量，用于多选弹窗实时预览。
+     */
+    @JvmStatic
+    fun countMatches(
+        books: List<BookRecord>,
+        query: String?,
+        tags: Set<String>,
+        series: String?,
+        status: String?,
+        tagMatchMode: TagMatchMode = TagMatchMode.ALL,
+    ): Int {
+        var count = 0
+        for (book in books) {
+            if (matches(book, query, tags, series, status, tagMatchMode)) count++
+        }
+        return count
+    }
+
     private fun normalize(value: String?): String = safe(value).trim().lowercase(Locale.ROOT)
 
     private fun safe(value: String?): String = value ?: ""
