@@ -32,6 +32,24 @@ object ThemeModeHelper {
     private const val KEY_GLASS_OPACITY_PERCENT = "glass_opacity_percent"
     private const val KEY_HOME_BOTTOM_NAV_STYLE = "home_bottom_nav_style"
 
+    // Include the legacy choices: an upgrade can scroll through hundreds of book bindings
+    // before the first edit creates a JSON theme. A night change must invalidate both paths.
+    private data class ThemeInput(
+        val json: String?,
+        val mode: String?,
+        val readerMode: String?,
+        val light: String?,
+        val dark: String?,
+        val opacity: Int,
+        val labels: String?,
+        val systemDark: Boolean,
+    )
+
+    private data class ParsedTheme(val input: ThemeInput, val config: AppThemeConfig)
+
+    @Volatile
+    private var parsedTheme: ParsedTheme? = null
+
     @Volatile
     private var cachedAppTokens: AppThemeTokens? = null
 
@@ -40,6 +58,7 @@ object ThemeModeHelper {
 
     @JvmStatic
     fun invalidateCache() {
+        parsedTheme = null
         cachedAppTokens = null
         cachedReaderTokens = null
     }
@@ -48,17 +67,24 @@ object ThemeModeHelper {
     fun getAppThemeConfig(context: Context?): AppThemeConfig {
         if (context == null) return AppThemeConfig.presetYunbai()
         val prefs = preferences(context)
-        val rawJson = prefs.getString(KEY_APP_THEME_CONFIG_JSON, null)
-        val parsed = AppThemeConfig.fromJsonString(rawJson)
-        if (parsed != null) return parsed
-        return AppThemeConfig.migrateFromLegacy(
-            appThemeMode = prefs.getString(KEY_APP_THEME_MODE, MODE_SYSTEM),
-            readerUiThemeMode = prefs.getString(KEY_READER_UI_THEME_MODE, MODE_FOLLOW_APP),
-            lightStyleVariant = prefs.getString(KEY_APP_LIGHT_STYLE_VARIANT, LIGHT_STYLE_YUNBAI),
-            darkStyleVariant = prefs.getString(KEY_APP_DARK_STYLE_VARIANT, DARK_STYLE_YEMU),
-            glassOpacityPercent = prefs.getInt(KEY_GLASS_OPACITY_PERCENT, 82),
-            homeBottomNavStyle = prefs.getString(KEY_HOME_BOTTOM_NAV_STYLE, AppThemeConfig.NAV_LABEL_ICONS),
+        val input = ThemeInput(
+            prefs.getString(KEY_APP_THEME_CONFIG_JSON, null),
+            prefs.getString(KEY_APP_THEME_MODE, MODE_SYSTEM),
+            prefs.getString(KEY_READER_UI_THEME_MODE, MODE_FOLLOW_APP),
+            prefs.getString(KEY_APP_LIGHT_STYLE_VARIANT, LIGHT_STYLE_YUNBAI),
+            prefs.getString(KEY_APP_DARK_STYLE_VARIANT, DARK_STYLE_YEMU),
+            prefs.getInt(KEY_GLASS_OPACITY_PERCENT, 82),
+            prefs.getString(KEY_HOME_BOTTOM_NAV_STYLE, AppThemeConfig.NAV_LABEL_ICONS),
+            isSystemDark(context),
         )
+        parsedTheme?.let { if (it.input == input) return it.config }
+        val raw = AppThemeConfig.fromJsonString(input.json) ?: AppThemeConfig.migrateFromLegacy(
+            input.mode, input.readerMode, input.light, input.dark, input.opacity, input.labels,
+        )
+        val dark = raw.themeMode == MODE_DARK || (raw.themeMode == MODE_SYSTEM && input.systemDark)
+        val resolved = raw.forAppearance(dark, input.light, input.dark)
+        parsedTheme = ParsedTheme(input, resolved)
+        return resolved
     }
 
     @JvmStatic
@@ -74,7 +100,7 @@ object ThemeModeHelper {
     @JvmStatic
     fun resolveAppTokens(context: Context?): AppThemeTokens {
         val config = getAppThemeConfig(context)
-        val isDark = getResolvedAppBucket(context) == MODE_DARK
+        val isDark = config.themeMode == MODE_DARK || (config.themeMode == MODE_SYSTEM && isSystemDark(context))
         val dynamicSeed = if (config.useDynamicColor) resolveSystemDynamicSeedColor(context) else null
         val signature = config.signatureKey(isDark, dynamicSeed)
         val cached = cachedAppTokens
@@ -86,8 +112,10 @@ object ThemeModeHelper {
 
     @JvmStatic
     fun resolveReaderTokens(context: Context?): AppThemeTokens {
-        val config = getAppThemeConfig(context)
         val isDark = getResolvedReaderBucket(context) == MODE_DARK
+        val raw = getAppThemeConfig(context)
+        val config = if (context == null || raw.readerUiThemeMode == MODE_FOLLOW_APP) raw
+        else raw.forAppearance(isDark, getAppLightStyleVariant(context), getAppDarkStyleVariant(context))
         val dynamicSeed = if (config.useDynamicColor) resolveSystemDynamicSeedColor(context) else null
         val signature = config.signatureKey(isDark, dynamicSeed)
         val cached = cachedReaderTokens

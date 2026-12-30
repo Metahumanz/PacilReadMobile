@@ -7,13 +7,15 @@ import com.metahumanz.pacilread.ui.EdgeToEdgeHelper
 
 abstract class ThemedReaderActivity : AppCompatActivity() {
     private var appliedThemeSignature: String = ""
+    private var appliedThemeRes = 0
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(ThemeModeHelper.wrapForReader(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        setTheme(ThemeModeHelper.resolveReaderThemeResId(this))
+        appliedThemeRes = ThemeModeHelper.resolveReaderThemeResId(this)
+        setTheme(appliedThemeRes)
         appliedThemeSignature = ThemeModeHelper.getReaderThemeSignature(this)
         super.onCreate(savedInstanceState)
         EdgeToEdgeHelper.configure(this)
@@ -26,7 +28,14 @@ abstract class ThemedReaderActivity : AppCompatActivity() {
     }
 
     protected fun applyResolvedReaderThemeWithoutRecreate() {
-        setTheme(ThemeModeHelper.resolveReaderThemeResId(this))
+        val next = ThemeModeHelper.resolveReaderThemeResId(this)
+        if (next != appliedThemeRes) {
+            // Stacking night and day styles on the same theme can reuse the last
+            // window's drawable colours. Give every new panel one clean theme key.
+            setTheme(next)
+            theme.setTo(resources.newTheme().apply { applyStyle(next, true) })
+            appliedThemeRes = next
+        }
         appliedThemeSignature = ThemeModeHelper.getReaderThemeSignature(this)
         EdgeToEdgeHelper.configure(this)
     }

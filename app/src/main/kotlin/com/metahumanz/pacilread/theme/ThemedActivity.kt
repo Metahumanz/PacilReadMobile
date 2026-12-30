@@ -23,16 +23,19 @@ abstract class ThemedActivity : AppCompatActivity() {
 
     override fun setContentView(layoutResID: Int) {
         super.setContentView(layoutResID)
+        EdgeToEdgeHelper.applySystemBarPaddingToContentRoot(this)
         applyDynamicThemeToWindow()
     }
 
     override fun setContentView(view: View?) {
         super.setContentView(view)
+        EdgeToEdgeHelper.applySystemBarPaddingToContentRoot(this)
         applyDynamicThemeToWindow()
     }
 
     override fun setContentView(view: View?, params: ViewGroup.LayoutParams?) {
         super.setContentView(view, params)
+        EdgeToEdgeHelper.applySystemBarPaddingToContentRoot(this)
         applyDynamicThemeToWindow()
     }
 
@@ -44,7 +47,6 @@ abstract class ThemedActivity : AppCompatActivity() {
 
     protected fun applyDynamicThemeToWindow(tokens: AppThemeTokens = ThemeModeHelper.resolveAppTokens(this)) {
         appliedThemeSignature = tokens.signature
-        EdgeToEdgeHelper.applySystemBarPaddingToContentRoot(this)
         AppThemeStylist.applyToActivity(this, tokens)
         EdgeToEdgeHelper.configure(this)
     }

@@ -6,6 +6,7 @@ import android.os.Build
 import com.metahumanz.pacilread.theme.AppThemeConfig
 import com.metahumanz.pacilread.theme.AppThemePresetRecord
 import com.metahumanz.pacilread.theme.ThemeBridgeSyncHelper
+import com.metahumanz.pacilread.theme.ThemeModeHelper
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
@@ -13,8 +14,21 @@ import kotlin.math.max
 import kotlin.math.min
 
 open class SettingsStore(context: Context) : ThemeBridgeSyncHelper.BridgeStore {
-    private val preferences: SharedPreferences = context.applicationContext
+    private val appContext = context.applicationContext
+    private val preferences: SharedPreferences = appContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    var showShelfTags: Boolean
+        get() = preferences.getBoolean("showShelfTags", true)
+        set(value) = edit { putBoolean("showShelfTags", value) }
+
+    var showShelfSeries: Boolean
+        get() = preferences.getBoolean("showShelfSeries", false)
+        set(value) = edit { putBoolean("showShelfSeries", value) }
+
+    var showShelfStatus: Boolean
+        get() = preferences.getBoolean("showShelfStatus", false)
+        set(value) = edit { putBoolean("showShelfStatus", value) }
 
     var isAutoOpenLastBook: Boolean
         get() = preferences.getBoolean(KEY_AUTO_OPEN, false)
@@ -173,7 +187,17 @@ open class SettingsStore(context: Context) : ThemeBridgeSyncHelper.BridgeStore {
 
     var readerUiThemeMode: String
         get() = normalizeReaderUiThemeMode(preferences.getString(KEY_READER_UI_THEME_MODE, "follow_app"))
-        set(value) = edit { putString(KEY_READER_UI_THEME_MODE, normalizeReaderUiThemeMode(value)) }
+        set(value) {
+            val mode = normalizeReaderUiThemeMode(value)
+            val saved = AppThemeConfig.fromJsonString(appThemeConfigJson)
+            // Editing the reader also updates the JSON that the live theme resolves.
+            edit {
+                putString(KEY_READER_UI_THEME_MODE, mode)
+                if (saved != null && saved.readerUiThemeMode != mode) {
+                    putString(KEY_APP_THEME_CONFIG_JSON, saved.copy(readerUiThemeMode = mode).toJsonString())
+                }
+            }
+        }
 
     var appLightStyleVariant: String
         get() = normalizeAppLightStyleVariant(preferences.getString(KEY_APP_LIGHT_STYLE_VARIANT, "yunbai"))
@@ -434,19 +458,7 @@ open class SettingsStore(context: Context) : ThemeBridgeSyncHelper.BridgeStore {
         get() = preferences.getString(KEY_APP_THEME_UNDO_SNAPSHOT_JSON, "").orEmpty()
         set(value) = edit { putString(KEY_APP_THEME_UNDO_SNAPSHOT_JSON, value) }
 
-    override fun getAppThemeConfig(): AppThemeConfig {
-        val parsed = AppThemeConfig.fromJsonString(appThemeConfigJson)
-        if (parsed != null) return parsed
-        // 首次升级时从旧版静态主题偏好无损迁移
-        return AppThemeConfig.migrateFromLegacy(
-            appThemeMode = appThemeMode,
-            readerUiThemeMode = readerUiThemeMode,
-            lightStyleVariant = appLightStyleVariant,
-            darkStyleVariant = appDarkStyleVariant,
-            glassOpacityPercent = glassOpacityPercent,
-            homeBottomNavStyle = homeBottomNavStyle,
-        )
-    }
+    override fun getAppThemeConfig(): AppThemeConfig = ThemeModeHelper.getAppThemeConfig(appContext)
 
     override fun saveAppThemeConfig(config: AppThemeConfig) {
         val safe = config.normalized()

@@ -39,9 +39,43 @@ data class AppThemeConfig(
     val liquidGlassTintStrength: Int = 28,
     val customSwatches: List<Int> = emptyList(),
 ) {
-    /** 当前底栏是否实际渲染为液态玻璃（严格对齐 FlClash：停靠底栏保持实色不穿玻璃）。 */
+    // Keep the floating preferences when switching temporarily to the classic dock.
+    val effectiveNavLabelMode: String
+        get() = if (!floatingNavBar && liquidGlassNavLabelMode == NAV_LABEL_BOTH) NAV_LABEL_ICONS else liquidGlassNavLabelMode
+
     val isLiquidGlassActiveOnNav: Boolean
         get() = floatingNavBar && liquidGlassMode != LIQUID_NONE
+
+    /** A classic preset only describes one appearance. Keep explicit customizations across night changes. */
+    internal fun forAppearance(dark: Boolean, lightChoice: String?, darkChoice: String?): AppThemeConfig {
+        if (!classicPaletteLocked || useDynamicColor || basePresetId == PRESET_CUSTOM) return this
+        val darkPreset = basePresetId == PRESET_JIYE || basePresetId == PRESET_YEMU
+        if (darkPreset == dark) return this
+        val target = if (dark) {
+            if (darkChoice == PRESET_JIYE) presetJiye() else presetYemu()
+        } else {
+            if (lightChoice == PRESET_YAOBAI) presetYaobai() else presetYunbai()
+        }
+        val source = presetForId(basePresetId)
+        val customCorners = cornerPreset != source.cornerPreset || cardRadiusDp != source.cardRadiusDp ||
+            buttonRadiusDp != source.buttonRadiusDp || inputRadiusDp != source.inputRadiusDp ||
+            dialogRadiusDp != source.dialogRadiusDp
+        return copy(
+            basePresetId = target.basePresetId,
+            primarySeedColor = target.primarySeedColor,
+            schemeVariant = target.schemeVariant,
+            surfaceStyle = if (surfaceStyle == source.surfaceStyle) target.surfaceStyle else surfaceStyle,
+            uiFontStyle = if (uiFontStyle == source.uiFontStyle) target.uiFontStyle else uiFontStyle,
+            cornerPreset = if (customCorners) cornerPreset else target.cornerPreset,
+            cardRadiusDp = if (customCorners) cardRadiusDp else target.cardRadiusDp,
+            buttonRadiusDp = if (customCorners) buttonRadiusDp else target.buttonRadiusDp,
+            inputRadiusDp = if (customCorners) inputRadiusDp else target.inputRadiusDp,
+            dialogRadiusDp = if (customCorners) dialogRadiusDp else target.dialogRadiusDp,
+            borderStrengthPercent = if (borderStrengthPercent == source.borderStrengthPercent)
+                target.borderStrengthPercent else borderStrengthPercent,
+            elevationPercent = if (elevationPercent == source.elevationPercent) target.elevationPercent else elevationPercent,
+        )
+    }
 
     /**
      * 规范化全部数值范围与枚举取值，并保持新旧导航字段同步。
@@ -78,7 +112,7 @@ data class AppThemeConfig(
             uiFontStyle = normalizeFontStyle(uiFontStyle),
             liquidGlassMode = safeLiquidMode,
             liquidGlassNavEnabled = floatingNavBar && safeLiquidMode != LIQUID_NONE,
-            liquidGlassBlurEnabled = safeLiquidMode == LIQUID_ULTRA,
+            liquidGlassBlurEnabled = floatingNavBar && safeLiquidMode == LIQUID_ULTRA,
             liquidGlassNavLabelMode = normalizeNavLabelMode(liquidGlassNavLabelMode),
             liquidGlassTintStrength = liquidGlassTintStrength.coerceIn(0, 100),
             customSwatches = safeSwatches,

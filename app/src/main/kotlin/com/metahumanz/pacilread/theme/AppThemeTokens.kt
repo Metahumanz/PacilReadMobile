@@ -30,6 +30,7 @@ data class AppThemeTokens(
     val appSurfaceSecondary: Int,
     val appSurfaceRaised: Int,
     val surfaceContainerHigh: Int,
+    val surfaceContainerHighest: Int,
     val backdropTop: Int,
     val backdropBottom: Int,
 
@@ -127,4 +128,6 @@ data class AppThemeTokens(
     val liquidGlassNavEnabled: Boolean,
     val liquidGlassBlurEnabled: Boolean,
     val liquidGlassNavLabelMode: String,
-)
+) {
+    val glassPanelsEnabled: Boolean get() = liquidGlassNavEnabled
+}

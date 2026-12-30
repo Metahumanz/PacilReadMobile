@@ -10,6 +10,54 @@ import org.junit.Test
 class DynamicPaletteEngineTest {
 
     @Test
+    fun overlayAndSmallButtonStylesRequireAFloatingGlassDock() {
+        for (floating in listOf(false, true)) {
+            for (mode in listOf(AppThemeConfig.LIQUID_NONE, AppThemeConfig.LIQUID_STANDARD, AppThemeConfig.LIQUID_ULTRA)) {
+                val config = AppThemeConfig.presetYunbai().copy(floatingNavBar = floating, liquidGlassMode = mode)
+                for (dark in listOf(false, true)) {
+                    val palette = DynamicPaletteEngine.resolveTokens(config, dark)
+                    assertEquals(floating && mode != AppThemeConfig.LIQUID_NONE, palette.glassPanelsEnabled)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun dockLabelsRemainLegibleOverCovers() {
+        for (dark in listOf(false, true)) {
+            val t = DynamicPaletteEngine.resolveTokens(AppThemeConfig.presetYunbai(), dark)
+            for (cover in listOf(0xff2255aa.toInt(), -1, 0xff000000.toInt())) {
+                for (selected in listOf(false, true)) {
+                    with(DynamicPaletteEngine) {
+                        val base = blend(cover, t.liquidGlassBase, alpha(t.liquidGlassBase) / 255f)
+                        val lens = t.liquidGlassIndicatorFill
+                        val surface = if (selected) blend(base, lens, alpha(lens) / 255f) else base
+                        assertTrue(contrastRatio(dockInk(t, cover, selected), surface) >= 4.5)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun glassPreviewMatchesNavigationAcrossModesAndOpacity() {
+        for (dark in listOf(false, true)) {
+            for (mode in listOf(AppThemeConfig.LIQUID_STANDARD, AppThemeConfig.LIQUID_ULTRA)) {
+                val config = AppThemeConfig.presetYunbai().copy(liquidGlassMode = mode)
+                val palette = DynamicPaletteEngine.resolveTokens(config, dark)
+                var previousAlpha = -1
+                for (percent in listOf(20, 50, 82, 100)) {
+                    val changed = config.copy(glassOpacityPercent = percent)
+                    val preview = DynamicPaletteEngine.glassFill(changed, dark, palette.surfaceContainerHighest, palette.primary)
+                    assertEquals(DynamicPaletteEngine.resolveTokens(changed, dark).liquidGlassBase, preview)
+                    assertTrue(DynamicPaletteEngine.alpha(preview) > previousAlpha)
+                    previousAlpha = DynamicPaletteEngine.alpha(preview)
+                }
+            }
+        }
+    }
+
+    @Test
     fun `全部 7 种官方 HCT 算法在浅色与深色下均满足可读对比度`() {
         val base = AppThemeConfig.presetYunbai().copy(classicPaletteLocked = false)
         for (scheme in AppThemeConfig.ALL_SCHEMES) {
@@ -17,6 +65,18 @@ class DynamicPaletteEngineTest {
                 val tokens = DynamicPaletteEngine.resolveTokens(
                     config = base.copy(schemeVariant = scheme),
                     isDark = isDark,
+                )
+                assertTrue(
+                    "置顶和分类标签对比度不足 scheme=$scheme dark=$isDark",
+                    DynamicPaletteEngine.contrastRatio(tokens.badgeText, tokens.badgeFill) >= 4.5,
+                )
+                assertTrue(
+                    "文件类型对比度不足 scheme=$scheme dark=$isDark",
+                    DynamicPaletteEngine.contrastRatio(tokens.buttonOutlineText, tokens.outlineButtonFill) >= 4.5,
+                )
+                assertTrue(
+                    "快捷标签对比度不足 scheme=$scheme dark=$isDark",
+                    DynamicPaletteEngine.contrastRatio(tokens.buttonSecondaryText, tokens.softButtonFill) >= 4.5,
                 )
                 assertTrue(
                     "正文主文字对比度不足 scheme=$scheme dark=$isDark",
@@ -146,6 +206,15 @@ class DynamicPaletteEngineTest {
         ).normalized()
         assertFalse(docked.isLiquidGlassActiveOnNav)
         assertFalse(docked.liquidGlassNavEnabled)
+        assertFalse(docked.liquidGlassBlurEnabled)
+        for (dark in listOf(false, true)) {
+            val classic = DynamicPaletteEngine.resolveTokens(docked.copy(liquidGlassNavLabelMode = AppThemeConfig.NAV_LABEL_BOTH), dark)
+            assertEquals(AppThemeConfig.LIQUID_NONE, classic.liquidGlassMode)
+            assertFalse(classic.liquidGlassBlurEnabled)
+            assertEquals(AppThemeConfig.NAV_LABEL_ICONS, classic.liquidGlassNavLabelMode)
+            val restored = DynamicPaletteEngine.resolveTokens(docked.copy(floatingNavBar = true), dark)
+            assertEquals(AppThemeConfig.LIQUID_ULTRA, restored.liquidGlassMode)
+        }
 
         val legacyJson = """{"liquidGlassNavEnabled":true,"liquidGlassBlurEnabled":true,"fontScale":1.1}"""
         val migrated = AppThemeConfig.fromJsonString(legacyJson)!!

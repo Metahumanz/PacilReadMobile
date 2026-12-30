@@ -294,7 +294,12 @@ object DynamicPaletteEngine {
         val dialogStroke = if (safe.surfaceStyle == AppThemeConfig.SURFACE_LIQUID) cardStroke else borderStrong
         val inputFill = if (useClassic && !isDark) 0xFFFFFFFF.toInt() else appSurfaceSecondary
         val inputStroke = border
-        val sidebarFill = withAlpha(appSurface, if (safe.surfaceStyle == AppThemeConfig.SURFACE_FILLED) 0.98f else glassAlpha.coerceIn(0.68f, 0.96f))
+        // The landscape drawer has no backdrop blur. Keep text behind it from showing through the labels.
+        val sidebarFill = withAlpha(appSurface, when {
+            safe.surfaceStyle == AppThemeConfig.SURFACE_FILLED -> 0.98f
+            safe.isLiquidGlassActiveOnNav -> glassAlpha.coerceIn(0.93f, 0.96f)
+            else -> glassAlpha.coerceIn(0.68f, 0.96f)
+        })
         val sidebarStroke = border
 
         val primaryButtonFill = primary
@@ -332,22 +337,7 @@ object DynamicPaletteEngine {
 
         // ========== FlClash 液态玻璃光学色值（严格对齐 .agents/liquid-glass.md） ==========
         val isUltra = safe.liquidGlassMode == AppThemeConfig.LIQUID_ULTRA
-        val tintRatio = safe.liquidGlassTintStrength / 100f
-        val glassTintRgb = if (isDark) {
-            // 深色模式以 surfaceContainerHighest 为基底，避免把暗色页面糊成灰雾
-            blend(surfaceContainerHighest, primary, tintRatio * 0.18f)
-        } else {
-            // 浅色模式以纯白高通透玻璃为基底，仅混入微量主色
-            blend(0xFFFFFFFF.toInt(), primary, tintRatio * 0.10f)
-        }
-        val baseGlassAlpha = when {
-            isUltra && isDark -> 0.46f
-            isUltra && !isDark -> 0.56f
-            isDark -> 0.62f
-            else -> 0.72f
-        }
-        val adjustedGlassAlpha = (baseGlassAlpha + (safe.glassOpacityPercent - 82) * 0.004f).coerceIn(0.28f, 0.92f)
-        val liquidGlassBase = withAlpha(glassTintRgb, adjustedGlassAlpha)
+        val liquidGlassBase = glassFill(safe, isDark, surfaceContainerHighest, primary)
         val liquidGlassSheenTop = withAlpha(0xFFFFFFFF.toInt(), if (isDark) (if (isUltra) 0.16f else 0.08f) else (if (isUltra) 0.52f else 0.34f))
         // 三段式对角镜面高光：topLeft -> mid(15%) -> bottomRight(50%)
         val rimPeak = if (isDark) (if (isUltra) 0.40f else 0.28f) else (if (isUltra) 0.90f else 0.72f)
@@ -356,9 +346,8 @@ object DynamicPaletteEngine {
         val liquidGlassRimBottom = withAlpha(0xFFFFFFFF.toInt(), rimPeak * 0.50f)
         // FlClash 实测：浅色带极微弱外界线，深色底栏不画外黑线
         val liquidGlassOuterLine = if (isDark) 0x00000000 else withAlpha(0xFF000000.toInt(), 0.09f)
-        // FlClash theme_preview.dart：onSurface alpha 0.14(dark) / 0.08(light) 叠加微弱主色
-        val indicatorRgb = blend(opaque(textPrimary), primary, 0.18f)
-        val liquidGlassIndicatorFill = withAlpha(indicatorRgb, if (isDark) 0.16f else 0.09f)
+        // Keep the selected destination tinted even on a neutral backdrop.
+        val liquidGlassIndicatorFill = withAlpha(primary, if (isDark) 0.20f else 0.12f)
         val liquidGlassIndicatorStroke = withAlpha(if (isDark) 0xFFFFFFFF.toInt() else 0xFFFFFFFF.toInt(), if (isDark) 0.26f else 0.72f)
         val liquidGlassShadowColor = withAlpha(0xFF000000.toInt(), if (isDark) 0.36f else 0.12f)
 
@@ -395,6 +384,7 @@ object DynamicPaletteEngine {
             appSurfaceSecondary = appSurfaceSecondary,
             appSurfaceRaised = appSurfaceRaised,
             surfaceContainerHigh = surfaceContainerHigh,
+            surfaceContainerHighest = surfaceContainerHighest,
             backdropTop = backdropTop,
             backdropBottom = backdropBottom,
             textPrimary = textPrimary,
@@ -470,11 +460,42 @@ object DynamicPaletteEngine {
             fontScale = safe.fontScale,
             uiFontStyle = safe.uiFontStyle,
             floatingNavBar = safe.floatingNavBar,
-            liquidGlassMode = safe.liquidGlassMode,
+            liquidGlassMode = if (safe.isLiquidGlassActiveOnNav) safe.liquidGlassMode else AppThemeConfig.LIQUID_NONE,
             liquidGlassNavEnabled = safe.isLiquidGlassActiveOnNav,
-            liquidGlassBlurEnabled = safe.liquidGlassMode == AppThemeConfig.LIQUID_ULTRA,
-            liquidGlassNavLabelMode = safe.liquidGlassNavLabelMode,
+            liquidGlassBlurEnabled = safe.isLiquidGlassActiveOnNav && safe.liquidGlassMode == AppThemeConfig.LIQUID_ULTRA,
+            liquidGlassNavLabelMode = safe.effectiveNavLabelMode,
         )
+    }
+
+    // Estimate the resting glass under a destination, including the selected lens.
+    internal fun dockInk(tokens: AppThemeTokens, backdrop: Int, selected: Boolean): Int {
+        val tint = tokens.liquidGlassBase
+        val base = blend(backdrop, tint, alpha(tint) / 255f)
+        val lens = tokens.liquidGlassIndicatorFill
+        val background = if (selected) blend(base, lens, alpha(lens) / 255f) else base
+        return ensureContrast(if (selected) tokens.navTextActive else tokens.navTextIdle, background, 4.5)
+    }
+
+    internal fun glassFill(
+        safe: AppThemeConfig, isDark: Boolean, surfaceContainerHighest: Int, primary: Int,
+    ): Int {
+        val isUltra = safe.liquidGlassMode == AppThemeConfig.LIQUID_ULTRA
+        val tintRatio = safe.liquidGlassTintStrength / 100f
+        val glassTintRgb = if (isDark) {
+            // 深色模式以 surfaceContainerHighest 为基底，避免把暗色页面糊成灰雾
+            blend(surfaceContainerHighest, primary, tintRatio * 0.18f)
+        } else {
+            // 浅色以中性灰白为底，给白色高光留出亮度空间
+            blend(0xFFF4F4F4.toInt(), primary, tintRatio * 0.14f)
+        }
+        val baseGlassAlpha = when {
+            isUltra && isDark -> 0.42f
+            isUltra -> 0.50f
+            isDark -> 0.48f
+            else -> 0.576f
+        }
+        val adjustedGlassAlpha = (baseGlassAlpha + (safe.glassOpacityPercent - 82) * 0.004f).coerceIn(0.28f, 0.92f)
+        return withAlpha(glassTintRgb, adjustedGlassAlpha)
     }
 
     private fun buildScheme(seedArgb: Int, isDark: Boolean, variant: String): DynamicScheme {
@@ -546,11 +567,14 @@ object DynamicPaletteEngine {
         )
     }
 
+    // Inputs are 8-bit channels. Dock contrast can be recomputed for every slot on every frame.
+    private val linearChannels = DoubleArray(256) { linearize(it / 255.0) }
+
     @JvmStatic
     fun relativeLuminance(color: Int): Double =
-        0.2126 * linearize(red(color) / 255.0) +
-            0.7152 * linearize(green(color) / 255.0) +
-            0.0722 * linearize(blue(color) / 255.0)
+        0.2126 * linearChannels[red(color)] +
+            0.7152 * linearChannels[green(color)] +
+            0.0722 * linearChannels[blue(color)]
 
     @JvmStatic
     fun contrastRatio(firstColor: Int, secondColor: Int): Double {
