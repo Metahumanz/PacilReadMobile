@@ -3,6 +3,8 @@ package com.metahumanz.pacilread.storage
 import com.metahumanz.pacilread.model.ReadingTimeEntryRecord
 import com.metahumanz.pacilread.stats.ReadingStatsUtils
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReadingStatsIdentityMigrationTest {
@@ -65,5 +67,51 @@ class ReadingStatsIdentityMigrationTest {
             assertEquals(120, result.single { it.sourceDeviceId == "phone" }.durationSeconds)
             assertEquals(130, result.single { it.sourceDeviceId == "desktop" }.durationSeconds)
         }
+    }
+
+    @Test fun unknownBookIdentityIsPreservedAndNotMergedByTitleAuthor() {
+        val unknownHash = "unknown-hash-0123456789abcdef"
+        val canonicalHash = ReadingStatsUtils.buildBookIdentity("三体", "刘慈欣")
+        val unknownRow = row(false, 45).apply { bookIdentity = unknownHash }
+        val rows = listOf(row(true, 100), row(false, 130), unknownRow)
+        for (local in listOf(false, true)) {
+            for (order in permutations(rows)) {
+                val result = normalize(order, local)
+                assertEquals(2, result.size)
+                val canonicalEntry = result.single { it.bookIdentity == canonicalHash }
+                assertEquals(130, canonicalEntry.durationSeconds)
+                assertEquals(1300, canonicalEntry.charCount)
+                assertEquals(130L, canonicalEntry.updatedAt)
+                val preservedEntry = result.single { it.bookIdentity == unknownHash }
+                assertEquals("三体", preservedEntry.bookTitle)
+                assertEquals("刘慈欣", preservedEntry.bookAuthor)
+                assertEquals(45, preservedEntry.durationSeconds)
+                assertEquals(450, preservedEntry.charCount)
+                assertEquals(45L, preservedEntry.updatedAt)
+            }
+        }
+    }
+
+    @Test fun sameReadingStatsBookDoesNotMatchUnknownHashByTitleAuthor() {
+        val db = database()
+        val method = JsonDatabase::class.java.getDeclaredMethod(
+            "sameReadingStatsBook",
+            String::class.java,
+            String::class.java,
+            String::class.java,
+            String::class.java,
+            String::class.java,
+            String::class.java,
+        ).apply { isAccessible = true }
+        val unknownHash = "unknown-hash-0123456789abcdef"
+        val canonicalHash = ReadingStatsUtils.buildBookIdentity("三体", "刘慈欣")
+        val legacyHash = ReadingStatsUtils.buildLegacyAndroidBookIdentity("三体", "刘慈欣")
+
+        assertFalse(method.invoke(db, unknownHash, "三体", "刘慈欣", canonicalHash, "三体", "刘慈欣") as Boolean)
+        assertFalse(method.invoke(db, unknownHash, "三体", "刘慈欣", legacyHash, "三体", "刘慈欣") as Boolean)
+        assertTrue(method.invoke(db, unknownHash, "三体", "刘慈欣", unknownHash, "三体", "刘慈欣") as Boolean)
+        assertTrue(method.invoke(db, canonicalHash, "三体", "刘慈欣", legacyHash, "三体", "刘慈欣") as Boolean)
+        assertFalse(method.invoke(db, ReadingStatsUtils.LEGACY_BOOK_IDENTITY, "", "", unknownHash, "三体", "刘慈欣") as Boolean)
+        assertTrue(method.invoke(db, ReadingStatsUtils.LEGACY_BOOK_IDENTITY, "", "", ReadingStatsUtils.LEGACY_BOOK_IDENTITY, "", "") as Boolean)
     }
 }
