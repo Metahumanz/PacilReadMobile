@@ -209,17 +209,14 @@ class PacilMiniScreenView @JvmOverloads constructor(
     private fun drawBottomCroppedThumb(canvas: Canvas, t: AppThemeTokens, viewW: Float, viewH: Float) {
         // 对标 FlClash MiniScreenThumb：96×128 画布底部裁切 66dp 区域等比缩放
         val screenW = 96f
-        val shownH = 66f
         val screenH = 128f
-        val scale = viewW / screenW
+        val scale = minOf(viewW / screenW, viewH / 54f)
+        canvas.drawColor(t.appBackground)
         canvas.save()
-        canvas.translate(0f, viewH - screenH * scale)
+        canvas.translate((viewW - screenW * scale) / 2f, viewH - screenH * scale)
         canvas.scale(scale, scale)
         drawFullScreen(canvas, t, screenW, screenH)
         canvas.restore()
-        // suppress unused warning
-        @Suppress("UNUSED_VARIABLE")
-        val unused = shownH
     }
 
     private fun drawFullScreen(canvas: Canvas, t: AppThemeTokens, w: Float, h: Float) {
@@ -467,13 +464,22 @@ class PacilMiniScreenView @JvmOverloads constructor(
                 if (floatingBar) {
                     tempRect.set(cx - (cell - unit * 0.5f) / 2f, barRect.top + unit * 0.3f, cx + (cell - unit * 0.5f) / 2f, barRect.bottom - unit * 0.3f)
                 } else {
-                    tempRect.set(cx - unit * 1.4f, cy - unit * 1.15f, cx + unit * 1.4f, cy + unit * 0.35f)
+                    tempRect.set(cx - cell / 2f, barRect.top, cx + cell / 2f, barRect.bottom)
                 }
                 paint.color = indicatorColor
-                canvas.drawRoundRect(tempRect, tempRect.height() / 2f, tempRect.height() / 2f, paint)
+                val radius = if (floatingBar) tempRect.height() / 2f else unit * 0.65f
+                canvas.drawRoundRect(tempRect, radius, radius, paint)
+                if (!floatingBar) {
+                    paint.color = t.primary
+                    canvas.drawRect(tempRect.left, cy - unit * 0.65f, tempRect.left + unit * 0.22f, cy + unit * 0.65f, paint)
+                }
             }
             val ink = if (isSelected) t.primary else DynamicPaletteEngine.withAlpha(t.textSecondary, 0.72f)
             paint.color = ink
+            if (!floatingBar) {
+                canvas.drawCircle(cx, cy, unit * 0.55f, paint)
+                continue
+            }
             canvas.drawCircle(cx, cy - unit * 0.4f, unit * 0.44f, paint)
             paint.color = if (isSelected) ink else DynamicPaletteEngine.withAlpha(ink, 0.55f)
             tempRect.set(cx - unit * 0.85f, cy + unit * 0.58f, cx + unit * 0.85f, cy + unit * 0.94f)

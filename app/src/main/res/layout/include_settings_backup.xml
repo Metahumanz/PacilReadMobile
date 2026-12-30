@@ -1,23 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <TextView
-        style="@style/AppChromeSectionLabel"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
-        android:layout_marginBottom="10dp"
-        android:text="数据备份与迁移" />
-
-    <LinearLayout
+    <com.metahumanz.pacilread.ui.SettingsSection
+        android:id="@+id/settings_group_backup"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="20dp"
-        android:background="@drawable/bg_app_card"
-        android:elevation="2dp"
-        android:orientation="vertical"
-        android:padding="18dp">
-
+        android:text="备份与迁移"
+        android:hint="存储维护、导出与恢复">
         <TextView
             android:id="@+id/text_database_size"
             style="@style/AppChromeCaption"
@@ -165,5 +154,5 @@
             android:text="查看同步差异"
             android:textAllCaps="false"
             android:textColor="?attr/themeColorAppButtonOutlineText" />
-    </LinearLayout>
+    </com.metahumanz.pacilread.ui.SettingsSection>
 </merge>

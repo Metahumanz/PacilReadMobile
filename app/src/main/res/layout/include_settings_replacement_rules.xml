@@ -1,23 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <TextView
-        style="@style/AppChromeSectionLabel"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
-        android:layout_marginBottom="10dp"
-        android:text="替换规则" />
-
-    <LinearLayout
+    <com.metahumanz.pacilread.ui.SettingsSection
+        android:id="@+id/settings_group_replacement_rules"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="20dp"
-        android:background="@drawable/bg_app_card"
-        android:elevation="2dp"
-        android:orientation="vertical"
-        android:padding="18dp">
-
+        android:text="替换规则"
+        android:hint="全局与单本规则">
         <TextView
             style="@style/AppChromeBody"
             android:layout_width="match_parent"
@@ -91,6 +80,5 @@
             android:textColor="?attr/themeColorAppTextSecondary"
             android:textSize="13sp"
             android:visibility="gone" />
-
-    </LinearLayout>
+    </com.metahumanz.pacilread.ui.SettingsSection>
 </merge>

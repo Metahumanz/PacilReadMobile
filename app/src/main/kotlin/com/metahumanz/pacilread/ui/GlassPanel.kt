@@ -25,6 +25,7 @@ internal object GlassPanel {
         remove(panel)
         if (!tokens.glassPanelsEnabled) return
         val page = underlay ?: activity.findViewById<View>(R.id.page_container)
+            ?: activity.findViewById<View>(R.id.settings_pages)
             ?: activity.findViewById<View>(android.R.id.content) ?: return
         // A live overlay shares its Activity window. Only draw the layer beneath it.
         var ancestor: View? = panel

@@ -1,23 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <TextView
-        style="@style/AppChromeSectionLabel"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
-        android:layout_marginBottom="10dp"
-        android:text="个性化与显示" />
-
-    <LinearLayout
+    <com.metahumanz.pacilread.ui.SettingsSection
+        android:id="@+id/settings_group_theme"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="20dp"
-        android:background="@drawable/bg_app_card"
-        android:elevation="2dp"
-        android:orientation="vertical"
-        android:padding="18dp">
-
+        android:text="主题与配色"
+        android:hint="明暗模式、经典风格与主题色">
         <!-- 顶部紧凑实时预览行 -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -73,6 +62,7 @@
                     android:text="跟随系统 · 云白 · 悬浮液态玻璃" />
 
                 <TextView
+                    android:id="@+id/text_appearance_preview_hint"
                     style="@style/AppChromeMicro"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -113,7 +103,21 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:text="应用主题模式" />
-
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:orientation="horizontal">
+            <com.metahumanz.pacilread.ui.PacilMiniScreenView
+                android:id="@+id/thumb_auto" android:layout_width="0dp" android:layout_height="56dp"
+                android:layout_weight="1" android:layout_marginHorizontal="4dp"
+                android:importantForAccessibility="no" />
+            <com.metahumanz.pacilread.ui.PacilMiniScreenView
+                android:id="@+id/thumb_light" android:layout_width="0dp" android:layout_height="56dp"
+                android:layout_weight="1" android:layout_marginHorizontal="4dp"
+                android:importantForAccessibility="no" />
+            <com.metahumanz.pacilread.ui.PacilMiniScreenView
+                android:id="@+id/thumb_dark" android:layout_width="0dp" android:layout_height="56dp"
+                android:layout_weight="1" android:layout_marginHorizontal="4dp"
+                android:importantForAccessibility="no" />
+        </LinearLayout>
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -122,18 +126,20 @@
 
             <Button
                 android:id="@+id/button_app_theme_system"
+                android:paddingHorizontal="2dp"
                 style="@style/AppChromeCompactToggleButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:background="@drawable/bg_app_outline_button"
-                android:text="跟随系统"
+                android:text="随系统"
                 android:textAllCaps="false"
                 android:textColor="?attr/themeColorAppButtonOutlineText"
                 android:textSize="13sp" />
 
             <Button
                 android:id="@+id/button_app_theme_light"
+                android:paddingHorizontal="2dp"
                 style="@style/AppChromeCompactToggleButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -147,6 +153,7 @@
 
             <Button
                 android:id="@+id/button_app_theme_dark"
+                android:paddingHorizontal="2dp"
                 style="@style/AppChromeCompactToggleButton"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -168,81 +175,90 @@
             android:minHeight="44dp"
             android:text="深色时使用纯黑背景（OLED）" />
 
-        <!-- 浅色风格 -->
-        <TextView
-            style="@style/AppChromeBody"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="浅色风格" />
-
-        <LinearLayout
+        <com.metahumanz.pacilread.ui.SettingsSection
+            android:id="@+id/settings_detail_styles"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/button_light_style_yaobai"
-                style="@style/AppChromeCompactToggleButton"
-                android:layout_width="0dp"
+            android:layout_marginTop="8dp"
+            android:text="浅色与深色风格"
+            android:hint="曜白、云白、夜幕、极夜">
+            <!-- 浅色风格 -->
+            <TextView
+                style="@style/AppChromeBody"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="@drawable/bg_app_outline_button"
-                android:text="曜白"
-                android:textAllCaps="false"
-                android:textColor="?attr/themeColorAppButtonOutlineText" />
+                android:layout_marginTop="12dp"
+                android:text="浅色风格" />
 
-            <Button
-                android:id="@+id/button_light_style_yunbai"
-                style="@style/AppChromeCompactToggleButton"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_app_outline_button"
-                android:text="云白"
-                android:textAllCaps="false"
-                android:textColor="?attr/themeColorAppButtonOutlineText" />
-        </LinearLayout>
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
 
-        <!-- 深色风格 -->
-        <TextView
-            style="@style/AppChromeBody"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="深色风格" />
+                <Button
+                    android:id="@+id/button_light_style_yaobai"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:text="曜白"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal">
+                <Button
+                    android:id="@+id/button_light_style_yunbai"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:text="云白"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText" />
+            </LinearLayout>
 
-            <Button
-                android:id="@+id/button_dark_style_yemu"
-                style="@style/AppChromeCompactToggleButton"
-                android:layout_width="0dp"
+            <!-- 深色风格 -->
+            <TextView
+                style="@style/AppChromeBody"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="@drawable/bg_app_outline_button"
-                android:text="夜幕"
-                android:textAllCaps="false"
-                android:textColor="?attr/themeColorAppButtonOutlineText" />
+                android:layout_marginTop="14dp"
+                android:text="深色风格" />
 
-            <Button
-                android:id="@+id/button_dark_style_jiye"
-                style="@style/AppChromeCompactToggleButton"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_app_outline_button"
-                android:text="极夜"
-                android:textAllCaps="false"
-                android:textColor="?attr/themeColorAppButtonOutlineText" />
-        </LinearLayout>
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/button_dark_style_yemu"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:text="夜幕"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText" />
+
+                <Button
+                    android:id="@+id/button_dark_style_jiye"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:text="极夜"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText" />
+            </LinearLayout>
+
+        </com.metahumanz.pacilread.ui.SettingsSection>
 
         <!-- 主题色与 HCT 配色算法 -->
         <TextView
@@ -266,7 +282,14 @@
             android:layout_marginTop="10dp"
             android:background="@drawable/bg_app_input"
             android:popupBackground="@drawable/bg_app_dialog" />
+    </com.metahumanz.pacilread.ui.SettingsSection>
 
+    <com.metahumanz.pacilread.ui.SettingsSection
+        android:id="@+id/settings_group_glass"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="底栏与液态玻璃"
+        android:hint="导航样式、快捷菜单与面板动效">
         <!-- 底部导航与液态玻璃 -->
         <TextView
             style="@style/AppChromeBody"
@@ -274,7 +297,17 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="底部导航形态" />
-
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="10dp" android:orientation="horizontal">
+            <com.metahumanz.pacilread.ui.PacilMiniScreenView
+                android:id="@+id/thumb_floating" android:layout_width="0dp" android:layout_height="56dp"
+                android:layout_weight="1" android:layout_marginHorizontal="4dp"
+                android:importantForAccessibility="no" />
+            <com.metahumanz.pacilread.ui.PacilMiniScreenView
+                android:id="@+id/thumb_docked" android:layout_width="0dp" android:layout_height="56dp"
+                android:layout_weight="1" android:layout_marginHorizontal="4dp"
+                android:importantForAccessibility="no" />
+        </LinearLayout>
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -307,56 +340,78 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
-        <TextView
-            style="@style/AppChromeBody"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="液态玻璃材质" />
-
         <LinearLayout
+            android:id="@+id/glass_material_choices"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/button_liquid_glass_none"
-                style="@style/AppChromeCompactToggleButton"
-                android:layout_width="0dp"
+            android:orientation="vertical">
+            <TextView
+                style="@style/AppChromeBody"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="@drawable/bg_app_outline_button"
-                android:text="关闭"
-                android:textAllCaps="false"
-                android:textColor="?attr/themeColorAppButtonOutlineText"
-                android:textSize="13sp" />
+                android:layout_marginTop="14dp"
+                android:text="液态玻璃 · 底栏与快捷菜单" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="10dp" android:orientation="horizontal">
+                <com.metahumanz.pacilread.ui.PacilMiniScreenView
+                    android:id="@+id/thumb_solid" android:layout_width="0dp" android:layout_height="56dp"
+                    android:layout_weight="1" android:layout_marginHorizontal="4dp"
+                    android:importantForAccessibility="no" />
+                <com.metahumanz.pacilread.ui.PacilMiniScreenView
+                    android:id="@+id/thumb_standard" android:layout_width="0dp" android:layout_height="56dp"
+                    android:layout_weight="1" android:layout_marginHorizontal="4dp"
+                    android:importantForAccessibility="no" />
+                <com.metahumanz.pacilread.ui.PacilMiniScreenView
+                    android:id="@+id/thumb_ultra" android:layout_width="0dp" android:layout_height="56dp"
+                    android:layout_weight="1" android:layout_marginHorizontal="4dp"
+                    android:importantForAccessibility="no" />
+            </LinearLayout>
 
-            <Button
-                android:id="@+id/button_liquid_glass_standard"
-                style="@style/AppChromeCompactToggleButton"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_app_outline_button"
-                android:text="标准"
-                android:textAllCaps="false"
-                android:textColor="?attr/themeColorAppButtonOutlineText"
-                android:textSize="13sp" />
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/button_liquid_glass_ultra"
-                style="@style/AppChromeCompactToggleButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_app_outline_button"
-                android:text="极致"
-                android:textAllCaps="false"
-                android:textColor="?attr/themeColorAppButtonOutlineText"
-                android:textSize="13sp" />
+                <Button
+                    android:id="@+id/button_liquid_glass_none"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:text="关闭"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/button_liquid_glass_standard"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:text="标准"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/button_liquid_glass_ultra"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:text="极致"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
         </LinearLayout>
 
         <TextView
@@ -365,7 +420,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="停靠模式保持实色，切为悬浮胶囊即生效"
+            android:layout_marginBottom="14dp"
+            android:text="全宽停靠使用实色。切回悬浮胶囊后恢复之前的玻璃设置。"
             android:visibility="gone" />
 
         <TextView
@@ -377,6 +433,7 @@
             android:text="毛玻璃不透明度" />
 
         <SeekBar
+            android:minHeight="44dp"
             android:id="@+id/seek_glass_opacity"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -385,128 +442,375 @@
             android:paddingStart="0dp"
             android:paddingEnd="0dp" />
 
-        <!-- 阅读界面主题 -->
-        <TextView
-            style="@style/AppChromeBody"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="阅读界面主题" />
-
         <LinearLayout
+            android:id="@+id/layout_glass_tint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal">
+            android:orientation="vertical" />
 
-            <Button
-                android:id="@+id/button_reader_theme_follow_app"
-                style="@style/AppChromeCompactToggleButton"
-                android:layout_width="0dp"
+            <TextView
+                style="@style/AppChromeBody"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="@drawable/bg_app_outline_button"
-                android:minWidth="0dp"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:text="随应用"
-                android:textAllCaps="false"
-                android:textColor="?attr/themeColorAppButtonOutlineText"
-                android:textSize="12.5sp" />
+                android:text="底栏标签显示" />
 
-            <Button
-                android:id="@+id/button_reader_theme_system"
-                style="@style/AppChromeCompactToggleButton"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_app_outline_button"
-                android:minWidth="0dp"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:text="随系统"
-                android:textAllCaps="false"
-                android:textColor="?attr/themeColorAppButtonOutlineText"
-                android:textSize="12.5sp" />
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/button_reader_theme_light"
-                style="@style/AppChromeCompactToggleButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_app_outline_button"
-                android:minWidth="0dp"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:text="浅色"
-                android:textAllCaps="false"
-                android:textColor="?attr/themeColorAppButtonOutlineText"
-                android:textSize="12.5sp" />
+                <Button
+                    android:id="@+id/button_nav_label_both"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1.36"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:minWidth="0dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:text="图标+文字"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText"
+                    android:textSize="12sp" />
 
-            <Button
-                android:id="@+id/button_reader_theme_dark"
-                style="@style/AppChromeCompactToggleButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_app_outline_button"
-                android:minWidth="0dp"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:text="深色"
-                android:textAllCaps="false"
-                android:textColor="?attr/themeColorAppButtonOutlineText"
-                android:textSize="12.5sp" />
-        </LinearLayout>
+                <Button
+                    android:id="@+id/button_nav_label_icons"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:minWidth="0dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:text="仅图标"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText"
+                    android:textSize="12sp" />
 
-        <LinearLayout
+                <Button
+                    android:id="@+id/button_nav_label_text"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:minWidth="0dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:text="仅文字"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText"
+                    android:textSize="12sp" />
+            </LinearLayout>
+    </com.metahumanz.pacilread.ui.SettingsSection>
+
+    <com.metahumanz.pacilread.ui.SettingsSection
+        android:id="@+id/settings_group_home"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="书架与首页"
+        android:hint="快捷筛选、添加入口与侧栏布局">
+        <CheckBox
+            style="@style/AppChromeCheckBox"
+            android:id="@+id/check_shelf_tags"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="44dp"
+            android:text="显示常用标签栏" />
+        <CheckBox
+            style="@style/AppChromeCheckBox"
+            android:id="@+id/check_shelf_series"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="44dp"
+            android:text="显示系列快捷筛选" />
+        <CheckBox
+            style="@style/AppChromeCheckBox"
+            android:id="@+id/check_shelf_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="44dp"
+            android:text="显示阅读状态快捷筛选" />
+        <CheckBox
+            android:id="@+id/check_bookshelf_show_add_entry"
+            style="@style/AppChromeCheckBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:orientation="horizontal">
+            android:minHeight="48dp"
+            android:text="书架末尾显示添加书籍入口" />
 
-            <Button
-                android:id="@+id/button_sync_app_to_reader"
-                style="@style/AppChromeCompactToggleButton"
-                android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_app_soft_button"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="6dp"
-                android:paddingTop="0dp"
-                android:paddingEnd="6dp"
-                android:paddingBottom="0dp"
-                android:text="同步到阅读器"
-                android:textAllCaps="false"
-                android:textColor="?attr/themeColorAppButtonSecondaryText"
-                android:textSize="12sp" />
+        <com.metahumanz.pacilread.ui.SettingsSection
+            android:id="@+id/settings_detail_navigation"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="导航与侧栏"
+            android:hint="导航位置、横竖屏和侧栏样式">
+            <TextView
+                style="@style/AppChromeBody"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="首页导航模式" />
 
-            <Button
-                android:id="@+id/button_sync_reader_to_app"
-                style="@style/AppChromeCompactToggleButton"
-                android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_app_soft_button"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="6dp"
-                android:paddingTop="0dp"
-                android:paddingEnd="6dp"
-                android:paddingBottom="0dp"
-                android:text="从阅读器同步"
-                android:textAllCaps="false"
-                android:textColor="?attr/themeColorAppButtonSecondaryText"
-                android:textSize="12sp" />
-        </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
 
+                <Button
+                    android:id="@+id/button_home_nav_preset_auto"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_primary_button"
+                    android:text="全自动"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonPrimaryText"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/button_home_nav_preset_bottom"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:text="全底栏"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/button_home_nav_preset_sidebar"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:text="全侧栏"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/button_home_nav_preset_custom"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:text="自定义"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/layout_home_nav_custom"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    style="@style/AppChromeCaption"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="竖屏使用" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/button_home_nav_portrait_auto"
+                        style="@style/AppChromeCompactToggleButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_app_primary_button"
+                        android:text="自动"
+                        android:textAllCaps="false"
+                        android:textColor="?attr/themeColorAppButtonPrimaryText"
+                        android:textSize="13sp" />
+
+                    <Button
+                        android:id="@+id/button_home_nav_portrait_bottom"
+                        style="@style/AppChromeCompactToggleButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_app_outline_button"
+                        android:text="底栏"
+                        android:textAllCaps="false"
+                        android:textColor="?attr/themeColorAppButtonOutlineText"
+                        android:textSize="13sp" />
+
+                    <Button
+                        android:id="@+id/button_home_nav_portrait_sidebar"
+                        style="@style/AppChromeCompactToggleButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_app_outline_button"
+                        android:text="侧栏"
+                        android:textAllCaps="false"
+                        android:textColor="?attr/themeColorAppButtonOutlineText"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <TextView
+                    style="@style/AppChromeCaption"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="横屏使用" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/button_home_nav_landscape_auto"
+                        style="@style/AppChromeCompactToggleButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_app_primary_button"
+                        android:text="自动"
+                        android:textAllCaps="false"
+                        android:textColor="?attr/themeColorAppButtonPrimaryText"
+                        android:textSize="13sp" />
+
+                    <Button
+                        android:id="@+id/button_home_nav_landscape_bottom"
+                        style="@style/AppChromeCompactToggleButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_app_outline_button"
+                        android:text="底栏"
+                        android:textAllCaps="false"
+                        android:textColor="?attr/themeColorAppButtonOutlineText"
+                        android:textSize="13sp" />
+
+                    <Button
+                        android:id="@+id/button_home_nav_landscape_sidebar"
+                        style="@style/AppChromeCompactToggleButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_app_outline_button"
+                        android:text="侧栏"
+                        android:textAllCaps="false"
+                        android:textColor="?attr/themeColorAppButtonOutlineText"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                style="@style/AppChromeBody"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="侧栏显示方式" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/button_home_sidebar_slide"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_primary_button"
+                    android:text="滑出"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonPrimaryText" />
+
+                <Button
+                    android:id="@+id/button_home_sidebar_fixed"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:text="宽屏固定"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/AppChromeBody"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="固定侧栏样式" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/button_home_fixed_sidebar_full"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_primary_button"
+                    android:text="图标+文字"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonPrimaryText" />
+
+                <Button
+                    android:id="@+id/button_home_fixed_sidebar_icons"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:text="仅图标"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText" />
+            </LinearLayout>
+        </com.metahumanz.pacilread.ui.SettingsSection>
+    </com.metahumanz.pacilread.ui.SettingsSection>
+
+    <com.metahumanz.pacilread.ui.SettingsSection
+        android:id="@+id/settings_group_fonts"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="字体与动效"
+        android:hint="界面字体、字号与转场">
         <!-- 界面字体与字号缩放 -->
         <TextView
             style="@style/AppChromeBody"
@@ -609,6 +913,7 @@
                 android:text="当前字号缩放：100%（不影响阅读正文）" />
 
             <SeekBar
+                android:minHeight="44dp"
                 android:id="@+id/seek_appearance_font_scale"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -617,95 +922,63 @@
                 android:paddingStart="0dp"
                 android:paddingEnd="0dp" />
         </LinearLayout>
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginTop="14dp"
-            android:background="?attr/themeColorAppBorder" />
-
-        <!-- 原地折叠高级外观细调与主题方案（零额外跳转页） -->
-        <Button
-            android:id="@+id/button_toggle_appearance_advanced"
-            style="@style/AppChromeCompactToggleButton"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
+        <TextView
+            style="@style/AppChromeBody"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:background="@drawable/bg_app_soft_button"
-            android:minHeight="0dp"
-            android:text="高级外观细调与主题方案 ▾"
-            android:textAllCaps="false"
-            android:textColor="?attr/themeColorAppButtonSecondaryText"
-            android:textSize="13sp" />
+            android:text="转场动效" />
 
         <LinearLayout
-            android:id="@+id/layout_appearance_advanced"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:orientation="vertical"
-            android:visibility="gone">
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
 
-            <TextView
-                style="@style/AppChromeBody"
-                android:layout_width="wrap_content"
+            <Button
+                android:id="@+id/button_transition_fluid"
+                style="@style/AppChromeCompactToggleButton"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="底栏标签显示" />
+                android:layout_weight="1"
+                android:background="@drawable/bg_app_primary_button"
+                android:text="流动"
+                android:textAllCaps="false"
+                android:textColor="?attr/themeColorAppButtonPrimaryText"
+                android:textSize="13sp" />
 
-            <LinearLayout
-                android:layout_width="match_parent"
+            <Button
+                android:id="@+id/button_transition_simple"
+                style="@style/AppChromeCompactToggleButton"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:orientation="horizontal">
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_app_outline_button"
+                android:text="简洁"
+                android:textAllCaps="false"
+                android:textColor="?attr/themeColorAppButtonOutlineText"
+                android:textSize="13sp" />
+        </LinearLayout>
 
-                <Button
-                    android:id="@+id/button_nav_label_both"
-                    style="@style/AppChromeCompactToggleButton"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_app_outline_button"
-                    android:minWidth="0dp"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="4dp"
-                    android:text="图标+文字"
-                    android:textAllCaps="false"
-                    android:textColor="?attr/themeColorAppButtonOutlineText"
-                    android:textSize="12sp" />
+        <TextView
+            android:id="@+id/text_transition_motion_description"
+            style="@style/AppChromeBody"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:lineSpacingExtra="2dp"
+            android:text="流动会使用来源贴合和预测返回动画；简洁使用更稳定的基础转场。"
+            android:textColor="?attr/themeColorAppTextSecondary"
+            android:textSize="12sp" />
+    </com.metahumanz.pacilread.ui.SettingsSection>
 
-                <Button
-                    android:id="@+id/button_nav_label_icons"
-                    style="@style/AppChromeCompactToggleButton"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_app_outline_button"
-                    android:minWidth="0dp"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="4dp"
-                    android:text="仅图标"
-                    android:textAllCaps="false"
-                    android:textColor="?attr/themeColorAppButtonOutlineText"
-                    android:textSize="12sp" />
-
-                <Button
-                    android:id="@+id/button_nav_label_text"
-                    style="@style/AppChromeCompactToggleButton"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_app_outline_button"
-                    android:minWidth="0dp"
-                    android:paddingStart="4dp"
-                    android:paddingEnd="4dp"
-                    android:text="仅文字"
-                    android:textAllCaps="false"
-                    android:textColor="?attr/themeColorAppButtonOutlineText"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
+    <com.metahumanz.pacilread.ui.SettingsSection
+        android:id="@+id/settings_group_surface"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="材质与圆角"
+        android:hint="卡片、边框与阴影">
             <TextView
                 style="@style/AppChromeBody"
                 android:layout_width="wrap_content"
@@ -883,13 +1156,14 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:orientation="vertical" />
+    </com.metahumanz.pacilread.ui.SettingsSection>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginTop="14dp"
-                android:background="?attr/themeColorAppBorder" />
-
+    <com.metahumanz.pacilread.ui.SettingsSection
+        android:id="@+id/settings_group_presets"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="主题方案"
+        android:hint="保存、导入与导出">
             <TextView
                 style="@style/AppChromeFieldLabel"
                 android:layout_width="wrap_content"
@@ -966,6 +1240,5 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:orientation="vertical" />
-        </LinearLayout>
-    </LinearLayout>
+    </com.metahumanz.pacilread.ui.SettingsSection>
 </merge>

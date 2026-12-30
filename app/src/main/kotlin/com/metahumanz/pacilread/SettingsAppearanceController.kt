@@ -1,7 +1,8 @@
 package com.metahumanz.pacilread
 
+import com.metahumanz.pacilread.ui.HomeControls
+import com.metahumanz.pacilread.ui.bindMenu
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -14,12 +15,13 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
@@ -94,8 +96,6 @@ internal class SettingsAppearanceController(
     private val fontScaleValueText: TextView? = activity.findViewById(R.id.text_appearance_font_scale_value)
     private val fontScaleSeek: SeekBar? = activity.findViewById(R.id.seek_appearance_font_scale)
 
-    private val advancedToggleBtn: Button? = activity.findViewById(R.id.button_toggle_appearance_advanced)
-    private val advancedContainer: View? = activity.findViewById(R.id.layout_appearance_advanced)
     private val navLabelBothBtn: Button? = activity.findViewById(R.id.button_nav_label_both)
     private val navLabelIconsBtn: Button? = activity.findViewById(R.id.button_nav_label_icons)
     private val navLabelTextBtn: Button? = activity.findViewById(R.id.button_nav_label_text)
@@ -118,7 +118,8 @@ internal class SettingsAppearanceController(
     private val savedPresetsContainer: LinearLayout? = activity.findViewById(R.id.layout_saved_theme_presets)
 
     private var binding = false
-    private var advancedExpanded = false
+    private var glassPreviewConfig: AppThemeConfig? = null
+    private var glassPreviewTokens: AppThemeTokens? = null
     private val schemeKeys = AppThemeConfig.ALL_SCHEMES
 
     init {
@@ -132,12 +133,35 @@ internal class SettingsAppearanceController(
         val tokens = ThemeModeHelper.resolveAppTokens(activity)
         binding = true
 
+        activity.findViewById<com.metahumanz.pacilread.ui.SettingsPages>(R.id.settings_pages).applyPalette(tokens)
+
         // 顶部实时微缩预览
         miniScreen?.configureInteractive(tokens, config.floatingNavBar, config.isLiquidGlassActiveOnNav)
+        val light = DynamicPaletteEngine.resolveTokens(config, false, tokens.primarySeed)
+        val dark = DynamicPaletteEngine.resolveTokens(config, true, tokens.primarySeed)
+        val floating = config.floatingNavBar
+        val glass = config.isLiquidGlassActiveOnNav
+        fun thumb(id: Int, button: Button?) = activity.findViewById<PacilMiniScreenView>(id).apply {
+            setOnClickListener { button?.performClick() }
+        }
+        thumb(R.id.thumb_auto, modeSystemBtn).configureSplitThumb(light, dark, floating, glass)
+        thumb(R.id.thumb_light, modeLightBtn).configureThumb(light, floating, glass)
+        thumb(R.id.thumb_dark, modeDarkBtn).configureThumb(dark, floating, glass)
+        thumb(R.id.thumb_floating, navFloatingBtn).configureThumb(tokens, true, config.liquidGlassMode != AppThemeConfig.LIQUID_NONE)
+        thumb(R.id.thumb_docked, navDockedBtn).configureThumb(tokens, false, false)
+        thumb(R.id.thumb_solid, glassNoneBtn).configureThumb(tokens, true, false)
+        thumb(R.id.thumb_standard, glassStandardBtn)
+        thumb(R.id.thumb_ultra, glassUltraBtn)
+        glassPreviewConfig = config
+        glassPreviewTokens = tokens
+        previewGlass(config, tokens)
         val font = AppThemeStylist.resolveTypefaceFamily(tokens.uiFontStyle)
         previewAa?.typeface = Typeface.create(font, Typeface.BOLD)
         previewFont?.text = AppThemeConfig.fontStyleDisplayName(config.uiFontStyle)
         summaryText?.text = buildSummary(config, tokens)
+        summaryText?.setTextColor(tokens.textSecondary)
+        activity.findViewById<TextView>(R.id.text_appearance_preview_hint).setTextColor(tokens.textSecondary)
+        glassDockedHint?.setTextColor(tokens.textSecondary)
 
         val isDefault = config.classicPaletteLocked &&
             config.basePresetId == AppThemeConfig.PRESET_YUNBAI &&
@@ -172,9 +196,13 @@ internal class SettingsAppearanceController(
         AppUiUtils.styleToggleButton(activity, glassNoneBtn, config.liquidGlassMode == AppThemeConfig.LIQUID_NONE)
         AppUiUtils.styleToggleButton(activity, glassStandardBtn, config.liquidGlassMode == AppThemeConfig.LIQUID_STANDARD)
         AppUiUtils.styleToggleButton(activity, glassUltraBtn, config.liquidGlassMode == AppThemeConfig.LIQUID_ULTRA)
-        glassDockedHint?.visibility = if (!config.floatingNavBar && config.liquidGlassMode != AppThemeConfig.LIQUID_NONE) View.VISIBLE else View.GONE
+        activity.findViewById<View>(R.id.glass_material_choices).visibility = if (floating) View.VISIBLE else View.GONE
+        navLabelBothBtn?.visibility = if (floating) View.VISIBLE else View.GONE
+        glassOpacitySeek?.visibility = if (glass) View.VISIBLE else View.GONE
+        glassOpacityText?.visibility = if (glass) View.VISIBLE else View.GONE
+        glassDockedHint?.visibility = if (!config.floatingNavBar) View.VISIBLE else View.GONE
 
-        glassOpacityText?.text = "毛玻璃不透明度：${config.glassOpacityPercent}%"
+        glassOpacityText?.text = "玻璃不透明度：${config.glassOpacityPercent}%"
         glassOpacitySeek?.progress = (config.glassOpacityPercent - 20).coerceIn(0, 80)
 
         // 阅读界面主题
@@ -194,30 +222,35 @@ internal class SettingsAppearanceController(
         fontScaleValueText?.text = "当前字号缩放：${scalePct}%（不影响阅读正文）"
         fontScaleSeek?.progress = ((config.fontScale - 0.85f) / 0.05f).roundToInt().coerceIn(0, 9)
 
-        // 折叠高级区
-        advancedToggleBtn?.text = if (advancedExpanded) "高级外观细调与主题方案 ▴" else "高级外观细调与主题方案 ▾"
-        advancedContainer?.visibility = if (advancedExpanded) View.VISIBLE else View.GONE
-        if (advancedExpanded) {
-            AppUiUtils.styleToggleButton(activity, navLabelBothBtn, config.liquidGlassNavLabelMode == AppThemeConfig.NAV_LABEL_BOTH)
-            AppUiUtils.styleToggleButton(activity, navLabelIconsBtn, config.liquidGlassNavLabelMode == AppThemeConfig.NAV_LABEL_ICONS)
-            AppUiUtils.styleToggleButton(activity, navLabelTextBtn, config.liquidGlassNavLabelMode == AppThemeConfig.NAV_LABEL_TEXT)
-
-            AppUiUtils.styleToggleButton(activity, surfaceFilledBtn, config.surfaceStyle == AppThemeConfig.SURFACE_FILLED)
-            AppUiUtils.styleToggleButton(activity, surfaceOutlinedBtn, config.surfaceStyle == AppThemeConfig.SURFACE_OUTLINED)
-            AppUiUtils.styleToggleButton(activity, surfaceFrostedBtn, config.surfaceStyle == AppThemeConfig.SURFACE_FROSTED)
-            AppUiUtils.styleToggleButton(activity, surfaceLiquidBtn, config.surfaceStyle == AppThemeConfig.SURFACE_LIQUID)
-
-            AppUiUtils.styleToggleButton(activity, cornerSharpBtn, config.cornerPreset == AppThemeConfig.CORNER_SHARP)
-            AppUiUtils.styleToggleButton(activity, cornerCompactBtn, config.cornerPreset == AppThemeConfig.CORNER_COMPACT)
-            AppUiUtils.styleToggleButton(activity, cornerRoundedBtn, config.cornerPreset == AppThemeConfig.CORNER_ROUNDED)
-            AppUiUtils.styleToggleButton(activity, cornerPillBtn, config.cornerPreset == AppThemeConfig.CORNER_PILL)
-            AppUiUtils.styleToggleButton(activity, cornerCustomBtn, config.cornerPreset == AppThemeConfig.CORNER_CUSTOM)
-
-            renderAdvancedSliders(config, tokens)
-            renderSavedPresets(tokens)
-        }
+        AppUiUtils.styleToggleButton(activity, navLabelBothBtn, config.effectiveNavLabelMode == AppThemeConfig.NAV_LABEL_BOTH)
+        AppUiUtils.styleToggleButton(activity, navLabelIconsBtn, config.effectiveNavLabelMode == AppThemeConfig.NAV_LABEL_ICONS)
+        AppUiUtils.styleToggleButton(activity, navLabelTextBtn, config.effectiveNavLabelMode == AppThemeConfig.NAV_LABEL_TEXT)
+        AppUiUtils.styleToggleButton(activity, surfaceFilledBtn, config.surfaceStyle == AppThemeConfig.SURFACE_FILLED)
+        AppUiUtils.styleToggleButton(activity, surfaceOutlinedBtn, config.surfaceStyle == AppThemeConfig.SURFACE_OUTLINED)
+        AppUiUtils.styleToggleButton(activity, surfaceFrostedBtn, config.surfaceStyle == AppThemeConfig.SURFACE_FROSTED)
+        AppUiUtils.styleToggleButton(activity, surfaceLiquidBtn, config.surfaceStyle == AppThemeConfig.SURFACE_LIQUID)
+        AppUiUtils.styleToggleButton(activity, cornerSharpBtn, config.cornerPreset == AppThemeConfig.CORNER_SHARP)
+        AppUiUtils.styleToggleButton(activity, cornerCompactBtn, config.cornerPreset == AppThemeConfig.CORNER_COMPACT)
+        AppUiUtils.styleToggleButton(activity, cornerRoundedBtn, config.cornerPreset == AppThemeConfig.CORNER_ROUNDED)
+        AppUiUtils.styleToggleButton(activity, cornerPillBtn, config.cornerPreset == AppThemeConfig.CORNER_PILL)
+        AppUiUtils.styleToggleButton(activity, cornerCustomBtn, config.cornerPreset == AppThemeConfig.CORNER_CUSTOM)
+        renderAdvancedSliders(config, tokens)
+        renderSavedPresets(tokens)
 
         binding = false
+    }
+
+    private fun previewGlass(config: AppThemeConfig, tokens: AppThemeTokens) {
+        // Only update the preview while dragging. Rebuilding the entire form would
+        // detach the SeekBar from its active pointer.
+        fun draw(id: Int, mode: String) {
+            val fill = DynamicPaletteEngine.glassFill(config.copy(liquidGlassMode = mode),
+                tokens.isDark, tokens.surfaceContainerHighest, tokens.primary)
+            activity.findViewById<PacilMiniScreenView>(id)
+                .configureThumb(tokens.copy(liquidGlassBase = fill), true, true)
+        }
+        draw(R.id.thumb_standard, AppThemeConfig.LIQUID_STANDARD)
+        draw(R.id.thumb_ultra, AppThemeConfig.LIQUID_ULTRA)
     }
 
     private fun setupSchemeSpinner() {
@@ -225,9 +258,7 @@ internal class SettingsAppearanceController(
             add("配色风格：经典原味（跟随风格预设）")
             for (key in schemeKeys) add("配色风格：${AppThemeConfig.schemeDisplayName(key)}")
         }
-        schemeSpinner?.adapter = ArrayAdapter(activity, R.layout.item_app_spinner_selected, labels).apply {
-            setDropDownViewResource(R.layout.item_app_spinner_dropdown)
-        }
+        schemeSpinner?.bindMenu(activity, labels.toTypedArray())
         schemeSpinner?.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 if (binding) return
@@ -249,6 +280,7 @@ internal class SettingsAppearanceController(
                 AppThemeConfig.presetYunbai().copy(
                     classicPaletteLocked = true,
                     themeMode = AppThemeConfig.MODE_SYSTEM,
+                    readerUiThemeMode = it.readerUiThemeMode,
                     floatingNavBar = true,
                     liquidGlassMode = AppThemeConfig.LIQUID_STANDARD,
                     fontScaleEnabled = false,
@@ -288,13 +320,15 @@ internal class SettingsAppearanceController(
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (!fromUser) return
                 val value = (progress + 20).coerceIn(20, 100)
-                glassOpacityText?.text = "毛玻璃不透明度：${value}%"
+                glassOpacityText?.text = "玻璃不透明度：${value}%"
+                val config = glassPreviewConfig ?: return
+                val tokens = glassPreviewTokens ?: return
+                previewGlass(config.copy(glassOpacityPercent = value), tokens)
             }
 
             override fun onStartTrackingTouch(sb: SeekBar?) = Unit
             override fun onStopTrackingTouch(sb: SeekBar?) {
                 val value = ((sb?.progress ?: 62) + 20).coerceIn(20, 100)
-                settingsStore.glassOpacityPercent = value
                 updateConfig { it.copy(glassOpacityPercent = value) }
             }
         })
@@ -329,10 +363,6 @@ internal class SettingsAppearanceController(
             }
         })
 
-        advancedToggleBtn?.setOnClickListener {
-            advancedExpanded = !advancedExpanded
-            bindValues()
-        }
 
         navLabelBothBtn?.setOnClickListener { updateConfig { it.copy(liquidGlassNavLabelMode = AppThemeConfig.NAV_LABEL_BOTH) } }
         navLabelIconsBtn?.setOnClickListener { updateConfig { it.copy(liquidGlassNavLabelMode = AppThemeConfig.NAV_LABEL_ICONS) } }
@@ -363,12 +393,14 @@ internal class SettingsAppearanceController(
     ) {
         val current = settingsStore.getAppThemeConfig()
         val next = transform(current).normalized()
+        if (current == next) return
         val fontScaleChanged = current.fontScaleEnabled != next.fontScaleEnabled ||
             abs(current.fontScale - next.fontScale) >= 0.005f
+        val oldStyle = ThemeModeHelper.resolveAppThemeResId(activity)
         settingsStore.saveAppThemeConfig(next)
         ThemeModeHelper.invalidateCache()
         bindValues()
-        onThemeChanged(requiresRecreate || fontScaleChanged)
+        onThemeChanged(requiresRecreate || fontScaleChanged || oldStyle != ThemeModeHelper.resolveAppThemeResId(activity))
     }
 
     private fun buildSummary(config: AppThemeConfig, tokens: AppThemeTokens): String {
@@ -435,6 +467,7 @@ internal class SettingsAppearanceController(
 
     private fun buildSwatchView(item: SwatchItem, selected: Boolean, tokens: AppThemeTokens): View {
         val wrap = FrameLayout(activity).apply {
+            if (tokens.glassPanelsEnabled) HomeControls.spring(this)
             alpha = if (item.enabled) 1f else 0.4f
             setOnClickListener {
                 if (!item.enabled) {
@@ -449,7 +482,7 @@ internal class SettingsAppearanceController(
             }
             if (item.color != null) {
                 setOnLongClickListener {
-                    showSwatchActionDialog(item.color, item.isCustom)
+                    showSwatchActionDialog(it, item.color, item.isCustom)
                     true
                 }
             }
@@ -486,6 +519,7 @@ internal class SettingsAppearanceController(
     }
 
     private fun buildAddSwatchView(config: AppThemeConfig, tokens: AppThemeTokens): View = FrameLayout(activity).apply {
+        if (tokens.glassPanelsEnabled) HomeControls.spring(this)
         setOnClickListener { showCustomColorDialog(config.primarySeedColor, editingColor = null) }
         addView(TextView(activity).apply {
             gravity = Gravity.CENTER
@@ -501,24 +535,20 @@ internal class SettingsAppearanceController(
         }, FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER))
     }
 
-    private fun showSwatchActionDialog(color: Int, isCustom: Boolean) {
-        val items = if (isCustom) arrayOf("编辑颜色", "删除颜色") else arrayOf("基于此色微调并另存")
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle(AppThemeConfig.formatColorHex(color))
-            .setItems(items) { _, which ->
-                when {
-                    which == 0 && isCustom -> showCustomColorDialog(color, editingColor = color)
-                    which == 0 -> showCustomColorDialog(color, editingColor = null)
-                    else -> updateConfig { cfg ->
-                        val nextSwatches = cfg.customSwatches.filterNot { it == color }
-                        val nextSeed = if (cfg.primarySeedColor == color) AppThemeConfig.DEFAULT_PRIMARY_SEED else cfg.primarySeedColor
-                        cfg.copy(customSwatches = nextSwatches, primarySeedColor = nextSeed)
-                    }
+    private fun showSwatchActionDialog(anchor: View, color: Int, isCustom: Boolean) {
+        val choices = if (isCustom) listOf(
+            MenuChoice("编辑颜色", R.drawable.ic_action_edit) { showCustomColorDialog(color, editingColor = color) },
+            MenuChoice("删除颜色", R.drawable.ic_action_delete, danger = true) {
+                updateConfig { cfg ->
+                    val nextSwatches = cfg.customSwatches.filterNot { it == color }
+                    val nextSeed = if (cfg.primarySeedColor == color) AppThemeConfig.DEFAULT_PRIMARY_SEED else cfg.primarySeedColor
+                    cfg.copy(customSwatches = nextSwatches, primarySeedColor = nextSeed)
                 }
-            }
-            .create()
-        dialog.show()
-        AppThemeStylist.applyToDialog(activity, dialog.findViewById(android.R.id.content), forReader = false)
+            },
+        ) else listOf(MenuChoice("基于此色微调并另存", R.drawable.ic_action_edit) {
+            showCustomColorDialog(color, editingColor = null)
+        })
+        activity.showActionMenu(anchor, AppThemeConfig.formatColorHex(color), choices, plainSource = null)
     }
 
     /**
@@ -597,9 +627,8 @@ internal class SettingsAppearanceController(
             }
         })
 
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle(if (editingColor == null) "添加自定义主题色" else "编辑主题色")
-            .setView(content)
+        AppPrompt(activity, if (editingColor == null) "添加自定义主题色" else "编辑主题色")
+            .setView(ScrollView(activity).apply { addView(content) })
             .setNegativeButton("取消", null)
             .setPositiveButton("应用并保存") { _, _ ->
                 updateConfig { cfg ->
@@ -618,33 +647,38 @@ internal class SettingsAppearanceController(
                     )
                 }
             }
-            .create()
-        dialog.show()
-        AppThemeStylist.applyToDialog(activity, dialog.findViewById(android.R.id.content), forReader = false)
+            .show()
     }
 
     private fun renderAdvancedSliders(config: AppThemeConfig, tokens: AppThemeTokens) {
         val host = advancedSlidersContainer ?: return
         host.removeAllViews()
-        host.addView(buildSliderRow("卡片圆角", config.cardRadiusDp, 0, 32, "dp", tokens) { v ->
-            updateConfig { it.copy(cornerPreset = AppThemeConfig.CORNER_CUSTOM, cardRadiusDp = v) }
-        })
-        host.addView(buildSliderRow("按钮圆角", config.buttonRadiusDp, 0, 28, "dp", tokens) { v ->
-            updateConfig { it.copy(cornerPreset = AppThemeConfig.CORNER_CUSTOM, buttonRadiusDp = v) }
-        })
-        host.addView(buildSliderRow("弹窗圆角", config.dialogRadiusDp, 0, 32, "dp", tokens) { v ->
-            updateConfig { it.copy(cornerPreset = AppThemeConfig.CORNER_CUSTOM, dialogRadiusDp = v) }
-        })
-        host.addView(buildSliderRow("输入框圆角", config.inputRadiusDp, 0, 24, "dp", tokens) { v ->
-            updateConfig { it.copy(cornerPreset = AppThemeConfig.CORNER_CUSTOM, inputRadiusDp = v) }
-        })
+        if (config.cornerPreset == AppThemeConfig.CORNER_CUSTOM) {
+            host.addView(buildSliderRow("卡片圆角", config.cardRadiusDp, 0, 32, "dp", tokens) { v ->
+                updateConfig { it.copy(cornerPreset = AppThemeConfig.CORNER_CUSTOM, cardRadiusDp = v) }
+            })
+            host.addView(buildSliderRow("按钮圆角", config.buttonRadiusDp, 0, 28, "dp", tokens) { v ->
+                updateConfig { it.copy(cornerPreset = AppThemeConfig.CORNER_CUSTOM, buttonRadiusDp = v) }
+            })
+            host.addView(buildSliderRow("弹窗圆角", config.dialogRadiusDp, 0, 32, "dp", tokens) { v ->
+                updateConfig { it.copy(cornerPreset = AppThemeConfig.CORNER_CUSTOM, dialogRadiusDp = v) }
+            })
+            host.addView(buildSliderRow("输入框圆角", config.inputRadiusDp, 0, 24, "dp", tokens) { v ->
+                updateConfig { it.copy(cornerPreset = AppThemeConfig.CORNER_CUSTOM, inputRadiusDp = v) }
+            })
+        }
         host.addView(buildSliderRow("边框强度", config.borderStrengthPercent, 0, 100, "%", tokens) { v ->
             updateConfig { it.copy(borderStrengthPercent = v) }
         })
         host.addView(buildSliderRow("阴影层次", config.elevationPercent, 0, 100, "%", tokens) { v ->
             updateConfig { it.copy(elevationPercent = v) }
         })
-        host.addView(buildSliderRow("玻璃染色强度", config.liquidGlassTintStrength, 0, 100, "%", tokens) { v ->
+        val tint = activity.findViewById<LinearLayout>(R.id.layout_glass_tint)
+        tint.removeAllViews()
+        tint.visibility = if (config.isLiquidGlassActiveOnNav) View.VISIBLE else View.GONE
+        tint.addView(buildSliderRow("玻璃染色强度", config.liquidGlassTintStrength, 0, 100, "%", tokens,
+            onPreview = { previewGlass(config.copy(liquidGlassTintStrength = it), tokens) },
+        ) { v ->
             updateConfig { it.copy(liquidGlassTintStrength = v) }
         })
     }
@@ -656,6 +690,7 @@ internal class SettingsAppearanceController(
         maxValue: Int,
         unit: String,
         tokens: AppThemeTokens,
+        onPreview: ((Int) -> Unit)? = null,
         onCommit: (Int) -> Unit,
     ): View {
         val wrapper = LinearLayout(activity).apply {
@@ -681,12 +716,17 @@ internal class SettingsAppearanceController(
         wrapper.addView(titleRow)
 
         val seek = SeekBar(activity).apply {
+            minimumHeight = dp(44)
+            thumbTintList = android.content.res.ColorStateList.valueOf(tokens.primary)
+            progressTintList = thumbTintList
             max = maxValue - minValue
             progress = (value - minValue).coerceIn(0, maxValue - minValue)
             setPadding(0, dp(4), 0, dp(2))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                    if (fromUser) valueText.text = "${p + minValue} $unit"
+                    if (!fromUser) return
+                    valueText.text = "${p + minValue} $unit"
+                    onPreview?.invoke(p + minValue)
                 }
                 override fun onStartTrackingTouch(sb: SeekBar?) = Unit
                 override fun onStopTrackingTouch(sb: SeekBar?) {
@@ -727,49 +767,57 @@ internal class SettingsAppearanceController(
                 isSingleLine = true
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8) }
             })
-            val applyBtn = Button(activity).apply {
-                text = "应用"
-                textSize = 11.5f
-                isAllCaps = false
-                minimumWidth = 0
-                minimumHeight = 0
-                setPadding(dp(10), 0, dp(10), 0)
-                setOnClickListener {
-                    updateConfig { preset.config }
-                    AppUiUtils.showToast(activity, "已应用「${preset.name}」")
+            val applyBtn: View
+            val moreBtn: View
+            if (tokens.glassPanelsEnabled) {
+                row.clipToPadding = false
+                fun action(icon: Int, label: Int) = ImageButton(activity).apply {
+                    setImageResource(icon)
+                    setColorFilter(tokens.textPrimary)
+                    setPadding(0, 0, 0, 0)
+                    contentDescription = activity.getString(label, preset.name)
+                    tooltipText = contentDescription
+                    HomeControls.pill(this, tokens)
                 }
+                applyBtn = action(R.drawable.ic_filter_selected, R.string.preset_apply_action)
+                moreBtn = action(R.drawable.ic_action_more, R.string.preset_more_action)
+                row.addView(applyBtn, dp(44), dp(44))
+                row.addView(moreBtn, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+                    marginStart = dp(8)
+                    marginEnd = dp(5)
+                })
+            } else {
+                fun action(label: String, size: Float, inset: Int, role: String) = Button(activity).apply {
+                    text = label
+                    textSize = size
+                    isAllCaps = false
+                    minimumWidth = 0
+                    minimumHeight = 0
+                    setPadding(dp(inset), 0, dp(inset), 0)
+                    AppThemeStylist.styleActionButton(activity, this, role, tokens)
+                }
+                applyBtn = action("应用", 11.5f, 10, AppThemeStylist.ROLE_OUTLINE_BUTTON)
+                moreBtn = action("⋯", 13f, 8, AppThemeStylist.ROLE_SOFT_BUTTON)
+                row.addView(applyBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)))
+                row.addView(moreBtn, LinearLayout.LayoutParams(dp(36), dp(32)).apply { marginStart = dp(6) })
             }
-            AppThemeStylist.styleActionButton(activity, applyBtn, AppThemeStylist.ROLE_OUTLINE_BUTTON, tokens)
-            val moreBtn = Button(activity).apply {
-                text = "⋯"
-                textSize = 13f
-                isAllCaps = false
-                minimumWidth = 0
-                minimumHeight = 0
-                setPadding(dp(8), 0, dp(8), 0)
-                setOnClickListener { showPresetActionDialog(preset) }
+            applyBtn.setOnClickListener {
+                updateConfig { preset.config }
+                AppUiUtils.showToast(activity, "已应用「${preset.name}」")
             }
-            AppThemeStylist.styleActionButton(activity, moreBtn, AppThemeStylist.ROLE_SOFT_BUTTON, tokens)
-            row.addView(applyBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)))
-            row.addView(moreBtn, LinearLayout.LayoutParams(dp(36), dp(32)).apply { marginStart = dp(6) })
+            moreBtn.setOnClickListener { showPresetActionDialog(it, preset) }
             host.addView(row)
         }
     }
 
-    private fun showPresetActionDialog(preset: AppThemePresetRecord) {
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle(preset.name)
-            .setItems(arrayOf("导出 JSON", "删除方案")) { _, which ->
-                if (which == 0) {
-                    showExportDialog(preset)
-                } else {
-                    settingsStore.deleteAppThemePreset(preset.id)
-                    bindValues()
-                }
-            }
-            .create()
-        dialog.show()
-        AppThemeStylist.applyToDialog(activity, dialog.findViewById(android.R.id.content), forReader = false)
+    private fun showPresetActionDialog(anchor: View, preset: AppThemePresetRecord) {
+        activity.showActionMenu(anchor, preset.name, listOf(
+            MenuChoice("导出 JSON", R.drawable.ic_action_export) { showExportDialog(preset) },
+            MenuChoice("删除方案", R.drawable.ic_action_delete, danger = true) {
+                settingsStore.deleteAppThemePreset(preset.id)
+                bindValues()
+            },
+        ), plainSource = null)
     }
 
     private fun promptSavePreset() {
@@ -785,8 +833,7 @@ internal class SettingsAppearanceController(
             setPadding(dp(20), dp(10), dp(20), dp(4))
             addView(input)
         }
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle("保存当前主题方案")
+        AppPrompt(activity, "保存当前主题方案")
             .setView(wrap)
             .setNegativeButton("取消", null)
             .setPositiveButton("保存") { _, _ ->
@@ -795,9 +842,7 @@ internal class SettingsAppearanceController(
                 bindValues()
                 AppUiUtils.showToast(activity, "已保存「$name」")
             }
-            .create()
-        dialog.show()
-        AppThemeStylist.applyToDialog(activity, dialog.findViewById(android.R.id.content), forReader = false)
+            .show()
     }
 
     private fun promptImportPreset() {
@@ -813,8 +858,7 @@ internal class SettingsAppearanceController(
             setPadding(dp(20), dp(10), dp(20), dp(4))
             addView(input)
         }
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle("导入主题方案 JSON")
+        AppPrompt(activity, "导入主题方案 JSON")
             .setView(wrap)
             .setNegativeButton("取消", null)
             .setPositiveButton("导入并应用") { _, _ ->
@@ -827,15 +871,12 @@ internal class SettingsAppearanceController(
                     AppUiUtils.showToast(activity, "已导入并应用「${parsed.name}」")
                 }
             }
-            .create()
-        dialog.show()
-        AppThemeStylist.applyToDialog(activity, dialog.findViewById(android.R.id.content), forReader = false)
+            .show()
     }
 
     private fun showExportDialog(preset: AppThemePresetRecord) {
         val json = preset.exportStandaloneJson()
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle("导出：${preset.name}")
+        AppPrompt(activity, "导出：${preset.name}")
             .setMessage(json)
             .setNegativeButton("关闭", null)
             .setPositiveButton("复制 JSON") { _, _ ->
@@ -843,16 +884,13 @@ internal class SettingsAppearanceController(
                 cm?.setPrimaryClip(ClipData.newPlainText("pacilread_theme", json))
                 AppUiUtils.showToast(activity, "已复制到剪贴板")
             }
-            .create()
-        dialog.show()
-        AppThemeStylist.applyToDialog(activity, dialog.findViewById(android.R.id.content), forReader = false)
+            .show()
     }
 
     private fun handleSyncAppToReader() {
         val tokens = ThemeModeHelper.resolveAppTokens(activity)
         ThemeBridgeSyncHelper.applyAppThemeToReader(settingsStore, tokens)
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle("已同步到阅读器")
+        AppPrompt(activity, "已同步到阅读器")
             .setMessage("阅读正文背景、文字与字体已跟随当前应用主题。")
             .setNegativeButton("撤销") { _, _ ->
                 if (ThemeBridgeSyncHelper.undoAppThemeToReader(settingsStore)) {
@@ -860,9 +898,7 @@ internal class SettingsAppearanceController(
                 }
             }
             .setPositiveButton("好的", null)
-            .create()
-        dialog.show()
-        AppThemeStylist.applyToDialog(activity, dialog.findViewById(android.R.id.content), forReader = false)
+            .show()
     }
 
     private fun handleSyncReaderToApp() {
@@ -876,8 +912,7 @@ internal class SettingsAppearanceController(
         ThemeModeHelper.invalidateCache()
         bindValues()
         onThemeChanged(false)
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle("已从阅读器同步")
+        AppPrompt(activity, "已从阅读器同步")
             .setMessage("应用主色与深浅模式已根据「${palette.displayName}」自动生成。")
             .setNegativeButton("撤销") { _, _ ->
                 if (ThemeBridgeSyncHelper.undoReaderThemeToApp(settingsStore)) {
@@ -888,9 +923,7 @@ internal class SettingsAppearanceController(
                 }
             }
             .setPositiveButton("好的", null)
-            .create()
-        dialog.show()
-        AppThemeStylist.applyToDialog(activity, dialog.findViewById(android.R.id.content), forReader = false)
+            .show()
     }
 
     private fun dp(value: Int): Int = (activity.resources.displayMetrics.density * value).roundToInt()

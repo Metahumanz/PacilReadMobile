@@ -29,11 +29,7 @@ class SettingsHomeNavigationController(
     private val homeSidebarFixedButton: Button? = activity.findViewById(R.id.button_home_sidebar_fixed)
     private val homeFixedSidebarFullButton: Button? = activity.findViewById(R.id.button_home_fixed_sidebar_full)
     private val homeFixedSidebarIconsButton: Button? = activity.findViewById(R.id.button_home_fixed_sidebar_icons)
-    private val homeNavIconsButton: Button? = activity.findViewById(R.id.button_home_nav_icons)
-    private val homeNavTextButton: Button? = activity.findViewById(R.id.button_home_nav_text)
-    private val homeNavBothButton: Button? = activity.findViewById(R.id.button_home_nav_both)
     private var homeNavCustomExpanded = false
-    private var selectedHomeBottomNavStyle = "icons"
     private var selectedPortraitHomeNavigationMode = "auto"
     private var selectedLandscapeHomeNavigationMode = "auto"
     private var selectedHomeSidebarPresentation = "slide"
@@ -44,22 +40,15 @@ class SettingsHomeNavigationController(
     }
 
     fun bindValues() {
-        selectedHomeBottomNavStyle = settingsStore.homeBottomNavStyle
         selectedPortraitHomeNavigationMode = settingsStore.portraitHomeNavigationMode
         selectedLandscapeHomeNavigationMode = settingsStore.landscapeHomeNavigationMode
         selectedHomeSidebarPresentation = settingsStore.homeSidebarPresentation
         selectedHomeFixedSidebarStyle = settingsStore.homeFixedSidebarStyle
         homeNavCustomExpanded = selectedPortraitHomeNavigationMode != selectedLandscapeHomeNavigationMode
         updateHomeNavigationModeButtons()
-        updateHomeNavStyleButtons()
     }
 
     fun saveValues() {
-        settingsStore.homeBottomNavStyle = selectedHomeBottomNavStyle
-        val config = settingsStore.getAppThemeConfig()
-        if (config.liquidGlassNavLabelMode != selectedHomeBottomNavStyle) {
-            settingsStore.saveAppThemeConfig(config.copy(liquidGlassNavLabelMode = selectedHomeBottomNavStyle))
-        }
         settingsStore.portraitHomeNavigationMode = selectedPortraitHomeNavigationMode
         settingsStore.landscapeHomeNavigationMode = selectedLandscapeHomeNavigationMode
         settingsStore.homeSidebarPresentation = selectedHomeSidebarPresentation
@@ -84,17 +73,6 @@ class SettingsHomeNavigationController(
         homeSidebarFixedButton?.setOnClickListener { selectHomeSidebarPresentation("fixed_wide") }
         homeFixedSidebarFullButton?.setOnClickListener { selectHomeFixedSidebarStyle("full") }
         homeFixedSidebarIconsButton?.setOnClickListener { selectHomeFixedSidebarStyle("icons") }
-        homeNavIconsButton?.setOnClickListener { selectHomeBottomNavStyle("icons") }
-        homeNavTextButton?.setOnClickListener { selectHomeBottomNavStyle("text") }
-        homeNavBothButton?.setOnClickListener { selectHomeBottomNavStyle("both") }
-    }
-
-    private fun selectHomeBottomNavStyle(style: String) {
-        val normalized = SettingsStore.normalizeHomeBottomNavStyle(style)
-        if (normalized == selectedHomeBottomNavStyle) return
-        selectedHomeBottomNavStyle = normalized
-        updateHomeNavStyleButtons()
-        callback.onSettingsChanged()
     }
 
     private fun selectHomeNavPreset(mode: String) {
@@ -128,12 +106,6 @@ class SettingsHomeNavigationController(
         selectedHomeFixedSidebarStyle = normalized
         updateHomeNavigationModeButtons()
         callback.onSettingsChanged()
-    }
-
-    private fun updateHomeNavStyleButtons() {
-        AppUiUtils.styleToggleButton(activity, homeNavIconsButton, selectedHomeBottomNavStyle == "icons")
-        AppUiUtils.styleToggleButton(activity, homeNavTextButton, selectedHomeBottomNavStyle == "text")
-        AppUiUtils.styleToggleButton(activity, homeNavBothButton, selectedHomeBottomNavStyle == "both")
     }
 
     private fun updateHomeNavigationModeButtons() {

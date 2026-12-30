@@ -14,47 +14,63 @@
         android:textSize="20sp"
         android:textStyle="bold" />
 
-    <com.metahumanz.pacilread.ui.HsvColorPlaneView
-        android:id="@+id/color_plane"
-        android:layout_width="match_parent"
-        android:layout_height="220dp"
-        android:layout_marginTop="16dp"
-        android:background="@drawable/bg_input" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
-        android:text="色相"
-        android:textColor="?attr/themeColorOnSurface"
-        android:textStyle="bold" />
-
-    <SeekBar
-        android:id="@+id/color_seek_hue"
+    <ScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:max="359" />
+        android:layout_weight="1"
+        android:overScrollMode="ifContentScrolls"
+        android:requiresFadingEdge="vertical"
+        android:fadingEdgeLength="10dp"
+        android:scrollbars="none">
 
-    <TextView
-        android:id="@+id/color_text_rgb"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:textColor="?attr/themeColorOnSurfaceMuted" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
 
-    <TextView
-        android:id="@+id/color_text_hex"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:textColor="?attr/themeColorOnSurfaceMuted" />
+            <com.metahumanz.pacilread.ui.HsvColorPlaneView
+                android:id="@+id/color_plane"
+                android:layout_width="match_parent"
+                android:layout_height="220dp"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_input" />
 
-    <View
-        android:id="@+id/color_preview"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginTop="16dp"
-        android:background="@drawable/bg_input" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="色相"
+                android:textColor="?attr/themeColorOnSurface"
+                android:textStyle="bold" />
+
+            <SeekBar
+                android:id="@+id/color_seek_hue"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:max="359" />
+
+            <TextView
+                android:id="@+id/color_text_rgb"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="?attr/themeColorOnSurfaceMuted" />
+
+            <TextView
+                android:id="@+id/color_text_hex"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="?attr/themeColorOnSurfaceMuted" />
+
+            <View
+                android:id="@+id/color_preview"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_input" />
+        </LinearLayout>
+    </ScrollView>
 
     <Button
         android:id="@+id/color_button_apply"
