@@ -1,14 +1,12 @@
 package com.metahumanz.pacilread
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckedTextView
 import android.widget.EditText
@@ -20,8 +18,9 @@ import com.metahumanz.pacilread.BookshelfFilter.TagMatchMode
 import com.metahumanz.pacilread.model.BookRecord
 import com.metahumanz.pacilread.theme.AppThemeStylist
 import com.metahumanz.pacilread.theme.AppThemeTokens
+import com.metahumanz.pacilread.ui.GlassPanelControls
+import com.metahumanz.pacilread.ui.HomeControls
 import com.metahumanz.pacilread.theme.ThemeModeHelper
-import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -37,186 +36,167 @@ object BookshelfTagFilterHelper {
     fun chipRadiusPx(tokens: AppThemeTokens, density: Float): Float =
         if (tokens.buttonRadiusDp == 0) 0f else min(tokens.buttonRadiusDp, 6) * density
 
-    /**
-     * 原生清爽「全部标签」多选弹窗（供标签数量较多时点「全部 ▾」打开）。
-     */
-    fun showAllTagsDialog(
-        activity: Activity,
-        allBooks: List<BookRecord>,
-        initialSelectedTags: Set<String>,
-        initialMode: TagMatchMode,
-        onApply: (Set<String>, TagMatchMode) -> Unit,
+    enum class Tab(val label: String) { TAGS("标签"), SERIES("系列"), STATUS("状态") }
+
+    fun showFilters(
+        activity: Activity, source: View, books: List<BookRecord>, query: String,
+        initialTab: Tab, initialTags: Set<String>, initialMode: TagMatchMode,
+        initialSeries: String, initialStatus: String,
+        onApply: (Set<String>, TagMatchMode, String, String) -> Unit,
     ) {
         val tokens = ThemeModeHelper.resolveAppTokens(activity)
-        val tagCounts = BookshelfFilter.collectTagCounts(allBooks)
-        val allEntries = LinkedHashMap<String, Int>()
-        for ((tag, count) in tagCounts) allEntries[tag] = count
-        for (extra in initialSelectedTags) {
-            if (!allEntries.containsKey(extra)) allEntries[extra] = 0
-        }
-
-        if (allEntries.isEmpty()) {
-            val emptyDialog = AlertDialog.Builder(activity)
-                .setTitle(R.string.bookshelf_tag_filter_title)
-                .setMessage(R.string.bookshelf_tag_filter_empty)
-                .setPositiveButton(android.R.string.ok, null)
-                .create()
-            emptyDialog.show()
-            AppThemeStylist.applyToDialog(activity, emptyDialog.findViewById(android.R.id.content), forReader = false)
-            return
-        }
-
-        val workingTags = LinkedHashSet(initialSelectedTags)
-        var workingMode = initialMode
-        var keyword = ""
-
-        val content = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(activity, 20), dp(activity, 10), dp(activity, 20), dp(activity, 4))
-        }
-
-        // 标签总数超过 12 个时才展示搜索框，保持弹窗轻简
-        val searchInput = if (allEntries.size > 12) {
-            EditText(activity).apply {
-                hint = "筛选标签名..."
-                isSingleLine = true
-                textSize = 14f
-                setTextColor(tokens.textPrimary)
-                setHintTextColor(tokens.textMuted)
-                background = AppThemeStylist.createSurfaceDrawable(activity, tokens, AppThemeStylist.ROLE_INPUT)
-                setPadding(dp(activity, 12), dp(activity, 9), dp(activity, 12), dp(activity, 9))
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(activity, 10) }
-            }.also(content::addView)
-        } else null
-
-        // 两枚原生并排按钮切换 且 / 或
-        val modeRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(activity, 8) }
-        }
-        val modeAllBtn = Button(activity).apply {
-            text = "匹配全部（且）"
-            textSize = 12.5f
-            isAllCaps = false
-            minimumWidth = 0
-            minimumHeight = 0
-        }
-        val modeAnyBtn = Button(activity).apply {
-            text = "匹配任意（或）"
-            textSize = 12.5f
-            isAllCaps = false
-            minimumWidth = 0
-            minimumHeight = 0
-        }
-        modeRow.addView(modeAllBtn, LinearLayout.LayoutParams(0, dp(activity, 38), 1f))
-        modeRow.addView(modeAnyBtn, LinearLayout.LayoutParams(0, dp(activity, 38), 1f).apply { marginStart = dp(activity, 8) })
-        content.addView(modeRow)
-
-        val refreshModeButtons = {
-            AppUiUtils.styleToggleButton(activity, modeAllBtn, workingMode == TagMatchMode.ALL)
-            AppUiUtils.styleToggleButton(activity, modeAnyBtn, workingMode == TagMatchMode.ANY)
-        }
-        modeAllBtn.setOnClickListener {
-            workingMode = TagMatchMode.ALL
-            refreshModeButtons()
-        }
-        modeAnyBtn.setOnClickListener {
-            workingMode = TagMatchMode.ANY
-            refreshModeButtons()
-        }
-        refreshModeButtons()
-
-        // 原生多选列表
-        val visibleTags = ArrayList<String>()
-        val listView = ListView(activity).apply {
-            choiceMode = ListView.CHOICE_MODE_MULTIPLE
-            dividerHeight = max(1, dp(activity, 1) / 2)
-            overScrollMode = View.OVER_SCROLL_NEVER
-            val maxHeight = (activity.resources.displayMetrics.heightPixels * 0.42f).roundToInt()
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                maxHeight.coerceAtMost(allEntries.size * dp(activity, 48) + dp(activity, 8)),
-            )
-        }
-
-        val adapter = object : ArrayAdapter<String>(
-            activity,
-            android.R.layout.simple_list_item_multiple_choice,
-            ArrayList<String>(),
-        ) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val view = super.getView(position, convertView, parent)
-                if (view is CheckedTextView) {
-                    view.setTextColor(tokens.textPrimary)
-                    view.textSize = 14f
-                    view.gravity = Gravity.CENTER_VERTICAL
-                    view.minHeight = dp(activity, 44)
-                    view.checkMarkTintList = android.content.res.ColorStateList(
-                        arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                        intArrayOf(tokens.primary, tokens.textMuted),
-                    )
+        val tags = LinkedHashSet(initialTags)
+        var mode = initialMode
+        var series = initialSeries
+        var status = initialStatus
+        var tab = initialTab
+        val counts = BookshelfFilter.collectTagCounts(books).toMap(LinkedHashMap())
+        tags.forEach { counts.putIfAbsent(it, 0) }
+        val seriesNames = books.mapNotNull { it.series?.trim() }.filter { it.isNotEmpty() }.toSortedSet()
+        if (series.isNotEmpty()) seriesNames.add(series)
+        val choices = mapOf(
+            Tab.TAGS to counts.map { it.key to "${it.key}  ·  ${it.value}" },
+            Tab.SERIES to listOf("" to "全部系列") + seriesNames.map { it to it },
+            Tab.STATUS to listOf("" to "全部状态", BookRecord.STATUS_UNREAD to "未读",
+                BookRecord.STATUS_READING to "阅读中", BookRecord.STATUS_FINISHED to "已读完"),
+        )
+        val header = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val glass = tokens.glassPanelsEnabled
+        fun row(labels: List<String>): List<Button> {
+            val strip = LinearLayout(activity)
+            if (glass) {
+                GlassPanelControls.segmentTrack(strip, tokens)
+                header.addView(strip, LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(activity, 8)
+                })
+            } else header.addView(strip)
+            return labels.mapIndexed { index, label ->
+                Button(activity).apply {
+                    text = label
+                    textSize = 13f
+                    setPadding(0, 0, 0, 0)
+                    strip.addView(this, LinearLayout.LayoutParams(0, dp(activity, 42), 1f).apply {
+                        if (!glass) {
+                            if (index > 0) marginStart = dp(activity, 6)
+                            bottomMargin = dp(activity, 8)
+                        }
+                    })
                 }
-                return view
             }
         }
-        listView.adapter = adapter
-
-        val refreshList = {
-            val normalized = keyword.trim().lowercase(Locale.ROOT)
-            visibleTags.clear()
-            adapter.clear()
-            for ((tag, count) in allEntries) {
-                if (normalized.isEmpty() || tag.lowercase(Locale.ROOT).contains(normalized)) {
-                    visibleTags.add(tag)
-                    adapter.add("$tag ($count)")
+        val tabs = row(Tab.values().map { it.label })
+        val modes = row(listOf("同时包含", "包含任一"))
+        fun setChoice(button: Button, selected: Boolean) {
+            if (glass) GlassPanelControls.segment(button, tokens, selected)
+            else AppUiUtils.styleToggleButton(activity, button, selected)
+        }
+        val search = EditText(activity).apply {
+            isSingleLine = true
+            textSize = 14f
+            setTextColor(tokens.textPrimary)
+            setHintTextColor(tokens.textMuted)
+            background = AppThemeStylist.createSurfaceDrawable(activity, tokens, AppThemeStylist.ROLE_INPUT)
+            setPadding(dp(activity, 12), dp(activity, 9), dp(activity, 12), dp(activity, 9))
+        }
+        if (glass) GlassPanelControls.input(search, tokens)
+        header.addView(search)
+        val summary = TextView(activity).apply {
+            setTextColor(if (glass) tokens.textSecondary else tokens.textMuted)
+            textSize = 13f
+            setPadding(0, dp(activity, 6), 0, dp(activity, 6))
+        }
+        header.addView(summary)
+        val list = object : ListView(activity) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val maxHeight = (resources.displayMetrics.heightPixels * 0.52f).roundToInt()
+                val available = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) maxHeight
+                    else min(maxHeight, MeasureSpec.getSize(heightMeasureSpec))
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST))
+            }
+        }.apply {
+            itemsCanFocus = true
+            addHeaderView(header, null, false)
+            dividerHeight = 0
+        }
+        var visible = emptyList<Pair<String, String>>()
+        fun selected(key: String) = when (tab) {
+            Tab.TAGS -> key in tags
+            Tab.SERIES -> key == series
+            Tab.STATUS -> key == status
+        }
+        val adapter = object : android.widget.BaseAdapter() {
+            override fun getCount() = visible.size
+            override fun getItem(position: Int) = visible[position]
+            override fun getItemId(position: Int) = position.toLong()
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val (key, name) = getItem(position)
+                return (convertView as? CheckedTextView ?: CheckedTextView(activity)).apply {
+                    isChecked = selected(key)
+                    text = name
+                    textSize = 15f
+                    gravity = Gravity.CENTER_VERTICAL
+                    minHeight = dp(activity, 46)
+                    setTextColor(if (isChecked) tokens.primary else tokens.textPrimary)
+                    setCheckMarkDrawable(if (isChecked) R.drawable.ic_filter_selected else 0)
+                    checkMarkTintList = android.content.res.ColorStateList.valueOf(tokens.primary)
                 }
+            }
+        }
+        list.adapter = adapter
+        fun refresh() {
+            tabs.forEachIndexed { index, button ->
+                val item = Tab.values()[index]
+                val active = when (item) {
+                    Tab.TAGS -> tags.isNotEmpty()
+                    Tab.SERIES -> series.isNotEmpty()
+                    Tab.STATUS -> status.isNotEmpty()
+                }
+                button.text = item.label + if (active) " ✓" else ""
+                setChoice(button, item == tab)
+            }
+            (modes.first().parent as View).visibility = if (tab == Tab.TAGS && counts.size >= 2) View.VISIBLE else View.GONE
+            setChoice(modes[0], mode == TagMatchMode.ALL)
+            setChoice(modes[1], mode == TagMatchMode.ANY)
+            val options = choices.getValue(tab)
+            search.visibility = if (options.size > 10) View.VISIBLE else View.GONE
+            search.hint = "搜索${tab.label}"
+            visible = options.filter { it.first.isEmpty() || it.first.contains(search.text.trim(), true) }
+            val count = BookshelfFilter.countMatches(books, query, tags, series, status, mode)
+            summary.text = when {
+                options.isEmpty() -> "暂无标签，可在书籍分类中添加"
+                visible.isEmpty() -> "没有匹配的标签"
+                else -> "符合条件的书籍  ·  $count 本"
             }
             adapter.notifyDataSetChanged()
-            for (i in visibleTags.indices) {
-                listView.setItemChecked(i, visibleTags[i] in workingTags)
+        }
+        tabs.forEachIndexed { index, button ->
+            button.setOnClickListener {
+                tab = Tab.values()[index]
+                search.text.clear()
+                refresh()
             }
         }
-
-        listView.setOnItemClickListener { _, _, position, _ ->
-            val tag = visibleTags.getOrNull(position) ?: return@setOnItemClickListener
-            if (listView.isItemChecked(position)) {
-                workingTags.add(tag)
-            } else {
-                workingTags.remove(tag)
-            }
-        }
-
-        searchInput?.addTextChangedListener(object : TextWatcher {
+        modes[0].setOnClickListener { mode = TagMatchMode.ALL; refresh() }
+        modes[1].setOnClickListener { mode = TagMatchMode.ANY; refresh() }
+        search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: Editable?) {
-                keyword = s?.toString().orEmpty()
-                refreshList()
-            }
+            override fun afterTextChanged(s: Editable?) = refresh()
         })
-
-        content.addView(listView)
-        refreshList()
-
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle(R.string.bookshelf_tag_filter_title)
-            .setView(content)
-            .setNeutralButton(R.string.bookshelf_tag_filter_clear) { _, _ ->
-                onApply(emptySet(), workingMode)
+        list.setOnItemClickListener { _, _, position, _ ->
+            val key = visible.getOrNull(position - list.headerViewsCount)?.first ?: return@setOnItemClickListener
+            when (tab) {
+                Tab.TAGS -> if (!tags.add(key)) tags.remove(key)
+                Tab.SERIES -> series = key
+                Tab.STATUS -> status = key
             }
-            .setNegativeButton("取消", null)
-            .setPositiveButton(R.string.bookshelf_tag_filter_apply) { _, _ ->
-                onApply(HashSet(workingTags), workingMode)
-            }
-            .create()
-        dialog.show()
-        AppThemeStylist.applyToDialog(activity, dialog.findViewById(android.R.id.content), forReader = false)
+            refresh()
+        }
+        refresh()
+        activity.showShelfPanel(source, "书架筛选", list, "应用",
+            reset = { onApply(emptySet(), mode, "", "") }) {
+            onApply(tags, mode, series, status)
+        }
     }
 
     /**
@@ -236,7 +216,7 @@ object BookshelfTagFilterHelper {
         val strokePx = if (tokens.borderStrengthPercent <= 2) 0 else max(1, dp(context, 1))
 
         parent.addView(TextView(context).apply {
-            text = "点击快捷添加已有标签"
+            text = "点按标签即可添加或移除"
             textSize = 11.5f
             setTextColor(tokens.textMuted)
             layoutParams = LinearLayout.LayoutParams(
@@ -260,24 +240,15 @@ object BookshelfTagFilterHelper {
                 text = tag
                 textSize = 12f
                 maxLines = 1
-                setTextColor(tokens.buttonSecondaryText)
-                background = AppThemeStylist.createRoundedDrawable(
-                    fillColor = tokens.softButtonFill,
-                    strokeColor = tokens.softButtonStroke,
-                    strokeWidthPx = strokePx,
-                    radiusPx = radiusPx,
-                )
                 setPadding(dp(context, 10), dp(context, 5), dp(context, 10), dp(context, 5))
                 setOnClickListener {
                     val existing = targetInput.text?.toString().orEmpty()
                         .split(Regex("[,，]"))
                         .map { it.trim() }
                         .filter { it.isNotEmpty() }
-                    if (tag !in existing) {
-                        val next = (existing + tag).joinToString(", ")
-                        targetInput.setText(next)
-                        targetInput.setSelection(next.length)
-                    }
+                    val next = (if (tag in existing) existing - tag else existing + tag).joinToString(", ")
+                    targetInput.setText(next)
+                    targetInput.setSelection(next.length)
                 }
             }
             row.addView(chip, LinearLayout.LayoutParams(
@@ -285,6 +256,29 @@ object BookshelfTagFilterHelper {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { if (index > 0) leftMargin = dp(context, 6) })
         }
+        fun markSelected() {
+            val selected = targetInput.text.toString().split(',', '，').map { it.trim() }.toSet()
+            for (i in 0 until row.childCount) {
+                val chip = row.getChildAt(i) as TextView
+                chip.isSelected = chip.text.toString() in selected
+                if (tokens.glassPanelsEnabled) {
+                    HomeControls.pill(chip, tokens, if (chip.isSelected) tokens.primary else tokens.softButtonFill,
+                        if (chip.isSelected) tokens.buttonPrimaryText else tokens.buttonSecondaryText)
+                    continue
+                }
+                chip.setTextColor(if (chip.isSelected) tokens.buttonPrimaryText else tokens.buttonSecondaryText)
+                chip.background = AppThemeStylist.createRoundedDrawable(
+                    if (chip.isSelected) tokens.primary else tokens.softButtonFill,
+                    tokens.softButtonStroke, strokePx, radiusPx,
+                )
+            }
+        }
+        targetInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) = markSelected()
+        })
+        markSelected()
         scroll.addView(row)
         parent.addView(scroll)
     }

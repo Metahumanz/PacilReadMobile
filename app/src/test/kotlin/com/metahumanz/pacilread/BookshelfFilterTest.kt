@@ -9,6 +9,35 @@ import org.junit.Test
 
 class BookshelfFilterTest {
     @Test
+    fun togglingFolderTagsKeepsTheSecondTapOnTheSameTag() {
+        val counts = listOf("精选" to 52, "上卷" to 26, "下卷" to 26)
+        for (selected in listOf(emptySet(), setOf("上卷"), setOf("下卷", "上卷"))) {
+            assertEquals(listOf("精选", "上卷", "下卷"), BookshelfFilter.quickTags(counts, selected))
+        }
+    }
+
+    @Test
+    fun selectionsOutsideTheStripKeepPopularTagsInPlace() {
+        val tags = (1..25).map { "分组$it" to 26 - it }
+        val visible = BookshelfFilter.quickTags(tags, setOf("分组20", "分组24", "暂时无书"))
+        assertEquals(20, visible.distinct().size)
+        assertEquals(tags.take(17).map { it.first }, visible.take(17))
+        assertEquals("分组20", visible.last())
+        assertTrue(visible.containsAll(listOf("分组24", "暂时无书")))
+    }
+
+    @Test
+    fun trimmedSeriesOptionMatchesImportedBooksAndPreview() {
+        val book = BookRecord().apply {
+            series = "  基地  "
+            readingStatus = BookRecord.STATUS_READING
+            tags = mutableListOf("经典")
+        }
+        assertEquals(1, BookshelfFilter.countMatches(listOf(book), "", setOf("经典"), "基地", BookRecord.STATUS_READING))
+        assertEquals(0, BookshelfFilter.countMatches(listOf(book), "", setOf("经典"), "基地", BookRecord.STATUS_FINISHED))
+    }
+
+    @Test
     fun searchesPartialTagsAlongsideTitleAndAuthor() {
         val book = BookRecord().apply {
             title = "银河帝国"

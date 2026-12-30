@@ -79,6 +79,9 @@ open class BookListAdapter(context: Context) : BaseAdapter() {
         }
         holder.card.setTag(R.id.tag_dynamic_surface_role, AppThemeStylist.ROLE_CARD)
         holder.title.text = if (book.title.isNullOrBlank()) "未命名书籍" else book.title
+        holder.author.setTextColor(tokens.textSecondary)
+        holder.currentChapter.setTextColor(tokens.textSecondary)
+        holder.recentRead.setTextColor(tokens.textSecondary)
         holder.author.text = "作者：${if (book.author.isNullOrBlank()) "未知作者" else book.author}"
         BookGridAdapter.bindTagCapsules(holder.tagsContainer, book.tags.orEmpty(), tokens, maxVisible = 3)
         holder.currentChapter.text = currentChapterText(book)

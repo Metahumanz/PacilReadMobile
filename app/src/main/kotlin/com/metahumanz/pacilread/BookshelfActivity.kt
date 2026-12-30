@@ -1,6 +1,5 @@
 ﻿package com.metahumanz.pacilread
 
-import android.app.AlertDialog
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -15,17 +14,18 @@ import android.text.TextUtils
 import android.text.TextWatcher
 import android.util.Log
 import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.GridView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.PopupWindow
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.documentfile.provider.DocumentFile
@@ -41,6 +41,12 @@ import com.metahumanz.pacilread.sync.WebDavProgressSyncCoordinator
 import com.metahumanz.pacilread.theme.AppThemeStylist
 import com.metahumanz.pacilread.theme.ThemeModeHelper
 import com.metahumanz.pacilread.theme.ThemedActivity
+import com.metahumanz.pacilread.ui.GlassPanel
+import com.metahumanz.pacilread.ui.GlassPanelControls
+import com.metahumanz.pacilread.ui.HomeControls
+import com.metahumanz.pacilread.ui.ShelfEmptyState
+import com.metahumanz.pacilread.ui.TransitionMotionModeHelper
+import com.metahumanz.pacilread.ui.bindSuggestions
 import com.metahumanz.pacilread.ui.LaunchSourceTransition
 import com.metahumanz.pacilread.util.CoverImageStore
 import com.metahumanz.pacilread.util.FileAssetHelper
@@ -48,7 +54,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.OutputStream
 import java.util.Locale
-import java.util.TreeSet
+import com.metahumanz.pacilread.BookshelfTagFilterHelper.Tab
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -78,7 +84,7 @@ class BookshelfActivity : ThemedActivity() {
     private var homeSettingsController: SettingsScreenController? = null
     private lateinit var listFooterView: View
 
-    private lateinit var emptyLayout: LinearLayout
+    private lateinit var emptyLayout: ScrollView
     private lateinit var loadingLayout: LinearLayout
     private lateinit var searchInput: EditText
     private lateinit var gridBooks: GridView
@@ -165,6 +171,8 @@ class BookshelfActivity : ThemedActivity() {
         )
 
         if (savedInstanceState != null) {
+            selectedSeriesFilter = savedInstanceState.getString("filter_series").orEmpty()
+            selectedStatusFilter = savedInstanceState.getString("filter_status").orEmpty()
             selectedTagFilters = savedInstanceState.getStringArrayList(STATE_TAG_FILTERS).orEmpty().toSet()
             tagMatchMode = if (savedInstanceState.getBoolean(STATE_TAG_MATCH_ANY)) TagMatchMode.ANY else TagMatchMode.ALL
         }
@@ -192,6 +200,7 @@ class BookshelfActivity : ThemedActivity() {
     override fun onResume() {
         super.onResume()
         updateAddEntryVisibility()
+        updateFilterButtonLabels()
         homeNavigationController?.refreshFromSettings()
         if (!autoOpenConsumed) {
             refreshBooks()
@@ -201,6 +210,8 @@ class BookshelfActivity : ThemedActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         homeNavigationController?.let { outState.putInt(STATE_HOME_PAGE, it.getCurrentPage()) }
+        outState.putString("filter_series", selectedSeriesFilter)
+        outState.putString("filter_status", selectedStatusFilter)
         outState.putStringArrayList(STATE_TAG_FILTERS, ArrayList(selectedTagFilters))
         outState.putBoolean(STATE_TAG_MATCH_ANY, tagMatchMode == TagMatchMode.ANY)
         super.onSaveInstanceState(outState)
@@ -327,6 +338,16 @@ class BookshelfActivity : ThemedActivity() {
         emptyLayout = findViewById(R.id.layout_empty)
         loadingLayout = findViewById(R.id.layout_loading)
         searchInput = findViewById(R.id.input_search)
+        val fullHint = searchInput.hint.toString()
+        searchInput.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val available = searchInput.width - searchInput.compoundPaddingLeft - searchInput.compoundPaddingRight
+            val next = when {
+                searchInput.paint.measureText(fullHint) <= available -> fullHint
+                searchInput.paint.measureText("搜索书架") <= available -> "搜索书架"
+                else -> "搜索"
+            }
+            if (searchInput.hint != next) searchInput.hint = next
+        }
         gridBooks = findViewById(R.id.grid_books)
         listBooks = findViewById(R.id.list_books)
         loadingText = findViewById(R.id.text_loading)
@@ -360,7 +381,7 @@ class BookshelfActivity : ThemedActivity() {
 
     private fun setupAdapters() {
         listFooterView = layoutInflater.inflate(R.layout.item_book_footer, listBooks, false)
-        listFooterView.findViewById<View>(R.id.button_footer_add_book).setOnClickListener { showImportOptions() }
+        listFooterView.findViewById<View>(R.id.button_footer_add_book).setOnClickListener { showImportOptions(it) }
         listBooks.addFooterView(listFooterView, null, true)
         listAdapter = BookListAdapter(this)
         gridAdapter = BookGridAdapter(this)
@@ -370,25 +391,27 @@ class BookshelfActivity : ThemedActivity() {
     }
 
     private fun setupInteractions() {
-        headerActionButton.setOnClickListener { showImportOptions() }
+        headerActionButton.setOnClickListener { showImportOptions(it) }
         headerManageButton.setOnClickListener { setBookshelfManagementMode(!bookshelfManagementMode) }
 
         buttonModeCard.setOnClickListener { setBookshelfMode(VIEW_MODE_CARD) }
         buttonModeList.setOnClickListener { setBookshelfMode("list") }
 
         emptyActionButton.setOnClickListener {
-            val query = currentQuery()
-            if (query.isEmpty() && !hasActiveBookshelfFilters()) {
-                showImportOptions()
-            } else {
-                searchInput.setText("")
-                clearBookshelfFilters()
+            when (ShelfEmptyState.resolve(currentQuery(), hasActiveBookshelfFilters())) {
+                ShelfEmptyState.EMPTY -> showImportOptions(it)
+                ShelfEmptyState.SEARCH -> searchInput.setText("")
+                ShelfEmptyState.FILTER -> clearBookshelfFilters()
+                ShelfEmptyState.BOTH -> {
+                    searchInput.setText("")
+                    clearBookshelfFilters()
+                }
             }
         }
 
         gridBooks.setOnItemClickListener { _, view, position, _ ->
             if (gridAdapter.isAddPosition(position)) {
-                if (!bookshelfManagementMode) showImportOptions()
+                if (!bookshelfManagementMode) showImportOptions(view)
                 return@setOnItemClickListener
             }
             val book = gridAdapter.getItem(position)
@@ -398,7 +421,7 @@ class BookshelfActivity : ThemedActivity() {
         }
         gridBooks.setOnItemLongClickListener { _, view, position, _ ->
             if (gridAdapter.isAddPosition(position)) {
-                showImportOptions()
+                showImportOptions(view)
                 return@setOnItemLongClickListener true
             }
             val book = gridAdapter.getItem(position)
@@ -411,7 +434,7 @@ class BookshelfActivity : ThemedActivity() {
 
         listBooks.setOnItemClickListener { _, view, position, _ ->
             if (position >= listAdapter.count) {
-                showImportOptions()
+                showImportOptions(view)
                 return@setOnItemClickListener
             }
             val book = listAdapter.getItem(position)
@@ -460,9 +483,19 @@ class BookshelfActivity : ThemedActivity() {
             val nextMode = if (tagMatchMode == TagMatchMode.ALL) TagMatchMode.ANY else TagMatchMode.ALL
             applyTagFilter(selectedTagFilters, nextMode)
         }
-        tagFilterMoreButton?.setOnClickListener { showTagFilterDialog() }
-        filterSeriesButton.setOnClickListener { showSeriesFilterDialog() }
-        filterStatusButton.setOnClickListener { showStatusFilterDialog() }
+        findViewById<Button>(R.id.button_shelf_filter).setOnClickListener {
+            val tab = when {
+                selectedTagFilters.isNotEmpty() -> Tab.TAGS
+                selectedSeriesFilter.isNotEmpty() -> Tab.SERIES
+                selectedStatusFilter.isNotEmpty() -> Tab.STATUS
+                allBooks.any { !it.tags.isNullOrEmpty() } -> Tab.TAGS
+                else -> Tab.STATUS
+            }
+            showFilters(it, tab)
+        }
+        tagFilterMoreButton?.setOnClickListener { showFilters(it, Tab.TAGS) }
+        filterSeriesButton.setOnClickListener { showFilters(it, Tab.SERIES) }
+        filterStatusButton.setOnClickListener { showFilters(it, Tab.STATUS) }
         filterClearButton.setOnClickListener { clearBookshelfFilters() }
         batchClassifyButton.setOnClickListener { showBatchClassificationActions() }
         batchExportButton.setOnClickListener { startBatchExport() }
@@ -524,6 +557,7 @@ class BookshelfActivity : ThemedActivity() {
 
     private fun handleEmbeddedSettingsSaved() {
         updateAddEntryVisibility()
+        updateFilterButtonLabels()
         homeNavigationController?.refreshFromSettings()
         val navigationController = homeNavigationController
         if (navigationController == null || navigationController.getCurrentPage() != HomeNavigationController.PAGE_SETTINGS) {
@@ -556,7 +590,7 @@ class BookshelfActivity : ThemedActivity() {
             listBooks.visibility = View.GONE
             return
         }
-        if (shouldShowBookshelfEmptyState(currentQuery())) {
+        if (shouldShowBookshelfEmptyState()) {
             return
         }
         gridBooks.visibility = if (usingCardMode) View.VISIBLE else View.GONE
@@ -575,13 +609,15 @@ class BookshelfActivity : ThemedActivity() {
         safeExecute({
             try {
                 val books = databaseHelper.getBooks()
+                val healthy = databaseHelper.isDatabaseHealthyForStartup
                 runOnBookshelfUiThread {
                     booksLoading = false
+                    if (!booksLoaded && !healthy) showToast("书库索引不完整，已保留原文件，请先恢复备份")
                     booksLoaded = true
                     allBooks.clear()
                     allBooks.addAll(books)
                     applyFilter(currentQuery())
-                    if (prefetchAfterLoad) {
+                    if (prefetchAfterLoad && healthy) {
                         scheduleBookshelfProgressPrefetch(books)
                     }
                 }
@@ -761,7 +797,7 @@ class BookshelfActivity : ThemedActivity() {
     }
 
     private fun updateEmptyState(query: String?) {
-        val showEmpty = shouldShowBookshelfEmptyState(query)
+        val showEmpty = shouldShowBookshelfEmptyState()
         emptyLayout.visibility = if (showEmpty) View.VISIBLE else View.GONE
         if (!booksLoaded) {
             emptyLayout.visibility = View.GONE
@@ -772,22 +808,25 @@ class BookshelfActivity : ThemedActivity() {
         if (showEmpty) {
             gridBooks.visibility = View.GONE
             listBooks.visibility = View.GONE
-            if (normalizeQuery(query).isEmpty() && !hasActiveBookshelfFilters()) {
-                emptyTitle.setText(R.string.empty_bookshelf)
-                emptyHint.setText(R.string.empty_bookshelf_hint)
-                emptyActionButton.text = "添加书籍"
-            } else {
-                emptyTitle.text = "没有找到匹配的书籍"
-                emptyHint.text = "调整搜索词或清除当前筛选。"
-                emptyActionButton.text = "清除筛选"
+            val state = ShelfEmptyState.resolve(query, hasActiveBookshelfFilters())
+            val tokens = ThemeModeHelper.resolveAppTokens(this)
+            val classicAdd = state == ShelfEmptyState.EMPTY && !tokens.glassPanelsEnabled
+            findViewById<View>(R.id.empty_shelf_plus).visibility = if (classicAdd) View.VISIBLE else View.GONE
+            findViewById<ImageView>(R.id.empty_shelf_icon).apply {
+                visibility = if (classicAdd) View.GONE else View.VISIBLE
+                setImageResource(state.icon)
+                setColorFilter(tokens.primary)
             }
+            emptyTitle.setText(if (state == ShelfEmptyState.EMPTY) R.string.empty_bookshelf else R.string.shelf_no_results)
+            emptyHint.setText(state.hint)
+            emptyActionButton.setText(state.action)
             return
         }
         emptyLayout.visibility = View.GONE
         applyBookshelfMode()
     }
 
-    private fun shouldShowBookshelfEmptyState(query: String?): Boolean = booksLoaded && listAdapter.count == 0
+    private fun shouldShowBookshelfEmptyState(): Boolean = booksLoaded && listAdapter.count == 0
 
     private fun updateBookshelfStatsText() {
         if (progressPrefetchFailed) {
@@ -823,9 +862,11 @@ class BookshelfActivity : ThemedActivity() {
     private fun setBookshelfManagementMode(enabled: Boolean) {
         bookshelfManagementMode = enabled
         if (!enabled) selectedBookIds.clear()
-        headerManageButton.text = if (enabled) "完成" else "管理"
-        headerActionButton.visibility = if (enabled) View.GONE else View.VISIBLE
+        HomeControls.setShelfManagement(
+            headerManageButton, headerActionButton, enabled, TransitionMotionModeHelper.isFluidMode(settingsStore),
+        )
         bookshelfBatchActionsLayout.visibility = if (enabled) View.VISIBLE else View.GONE
+        homeNavigationController?.updateBatchBar()
         sectionTitle.text = if (enabled) "已选择 " + selectedBookIds.size + " 本" else "书架"
         updateAddEntryVisibility()
         updateSelectionViews()
@@ -847,6 +888,7 @@ class BookshelfActivity : ThemedActivity() {
         if (::batchClassifyButton.isInitialized) batchClassifyButton.isEnabled = hasSelection
         if (::batchExportButton.isInitialized) batchExportButton.isEnabled = hasSelection
         if (::batchDeleteButton.isInitialized) batchDeleteButton.isEnabled = hasSelection
+        if (bookshelfManagementMode) GlassPanel.refresh(bookshelfBatchActionsLayout)
     }
 
     private fun hasActiveBookshelfFilters(): Boolean =
@@ -861,6 +903,24 @@ class BookshelfActivity : ThemedActivity() {
     }
 
     private fun updateFilterButtonLabels() {
+        statsText.setTextColor(ThemeModeHelper.resolveAppTokens(this).textSecondary)
+        val active = hasActiveBookshelfFilters()
+        val filter = findViewById<Button>(R.id.button_shelf_filter)
+        val count = selectedTagFilters.size + listOf(selectedSeriesFilter, selectedStatusFilter).count { it.isNotEmpty() }
+        filter.setTag(R.id.tag_shelf_filter_count, count)
+        filter.setOnLongClickListener {
+            if (!hasActiveBookshelfFilters()) false else {
+                clearBookshelfFilters()
+                true
+            }
+        }
+        AppUiUtils.styleToggleButton(this, filter, active)
+        val showSeries = settingsStore.showShelfSeries
+        val showStatus = settingsStore.showShelfStatus
+        filterSeriesButton.visibility = if (showSeries) View.VISIBLE else View.GONE
+        filterStatusButton.visibility = if (showStatus) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.shelf_filter_shortcuts).visibility =
+            if (showSeries || showStatus) View.VISIBLE else View.GONE
         filterSeriesButton.text = if (selectedSeriesFilter.isEmpty()) "系列 ▾" else "系列·" + selectedSeriesFilter
         filterStatusButton.text = if (selectedStatusFilter.isEmpty()) "状态 ▾" else statusLabel(selectedStatusFilter)
         AppUiUtils.styleToggleButton(this, filterSeriesButton, selectedSeriesFilter.isNotEmpty())
@@ -875,6 +935,10 @@ class BookshelfActivity : ThemedActivity() {
         val modeBtn = tagMatchModeButton
         val moreBtn = tagFilterMoreButton
 
+        if (!settingsStore.showShelfTags) {
+            stripRow.visibility = View.GONE
+            return
+        }
         val tagCounts = BookshelfFilter.collectTagCounts(allBooks)
         if (tagCounts.isEmpty() && selectedTagFilters.isEmpty()) {
             stripRow.visibility = View.GONE
@@ -884,14 +948,7 @@ class BookshelfActivity : ThemedActivity() {
         stripRow.visibility = View.VISIBLE
 
         val tokens = ThemeModeHelper.resolveAppTokens(this)
-        val orderedTags = ArrayList<String>()
-        for (sel in selectedTagFilters) {
-            if (!orderedTags.contains(sel)) orderedTags.add(sel)
-        }
-        for ((tag, _) in tagCounts) {
-            if (!orderedTags.contains(tag)) orderedTags.add(tag)
-        }
-        val visibleTags = orderedTags.take(20)
+        val visibleTags = BookshelfFilter.quickTags(tagCounts, selectedTagFilters)
         val sig = buildString {
             append(tokens.signature).append('|')
             append(tagMatchMode.name).append('|')
@@ -939,6 +996,8 @@ class BookshelfActivity : ThemedActivity() {
                 isAllCaps = false
                 maxLines = 1
                 minimumWidth = 0
+                // Leave room for the match-mode switch on compact shelves.
+                if (resources.configuration.screenWidthDp < 360) minWidth = dp(60)
                 minimumHeight = 0
                 setPadding(dp(11), 0, dp(11), 0)
                 setOnClickListener {
@@ -959,13 +1018,13 @@ class BookshelfActivity : ThemedActivity() {
         }
     }
 
-    private fun showTagFilterDialog() {
-        BookshelfTagFilterHelper.showAllTagsDialog(
-            activity = this,
-            allBooks = allBooks,
-            initialSelectedTags = selectedTagFilters,
-            initialMode = tagMatchMode,
-        ) { tags, mode ->
+    private fun showFilters(source: View, tab: Tab) {
+        BookshelfTagFilterHelper.showFilters(
+            this, source, allBooks, currentQuery(), tab, selectedTagFilters, tagMatchMode,
+            selectedSeriesFilter, selectedStatusFilter,
+        ) { tags, mode, series, status ->
+            selectedSeriesFilter = series
+            selectedStatusFilter = status
             applyTagFilter(tags, mode)
         }
     }
@@ -977,62 +1036,19 @@ class BookshelfActivity : ThemedActivity() {
         applyFilter(currentQuery())
     }
 
-    private fun showSeriesFilterDialog() {
-        val values = TreeSet<String>()
-        for (book in allBooks) {
-            val value = book.series?.trim() ?: ""
-            if (value.isNotEmpty()) values.add(value)
-        }
-        showFilterDialog("按系列筛选", ArrayList(values), selectedSeriesFilter) { value -> selectedSeriesFilter = value }
-    }
-
-    private fun showStatusFilterDialog() {
-        val values: MutableList<String> = ArrayList()
-        values.add(BookRecord.STATUS_UNREAD)
-        values.add(BookRecord.STATUS_READING)
-        values.add(BookRecord.STATUS_FINISHED)
-        val labels = arrayOf("全部状态", "未读", "阅读中", "已读完")
-        AlertDialog.Builder(this)
-            .setTitle("按阅读状态筛选")
-            .setItems(labels) { _, which ->
-                selectedStatusFilter = if (which == 0) "" else values[which - 1]
-                updateFilterButtonLabels()
-                applyFilter(currentQuery())
-            }
-            .show()
-    }
-
-    private fun showFilterDialog(title: String, values: List<String>, selected: String, setter: (String) -> Unit) {
-        val options: MutableList<String> = ArrayList()
-        options.add("全部")
-        options.addAll(values)
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setItems(options.toTypedArray()) { _, which ->
-                setter(if (which == 0) "" else options[which])
-                updateFilterButtonLabels()
-                applyFilter(currentQuery())
-            }
-            .show()
-    }
-
     private fun statusLabel(status: String?): String {
         if (BookRecord.STATUS_FINISHED == status) return "已读完"
         if (BookRecord.STATUS_READING == status) return "阅读中"
         return "未读"
     }
 
-    private fun showImportOptions() {
-        AlertDialog.Builder(this)
-            .setTitle("添加书籍")
-            .setItems(arrayOf("选择文件（可多选）", "导入文件夹（含子文件夹）")) { _, which ->
-                if (which == 0) {
-                    openBookFilePicker()
-                } else {
-                    pickBooksDirectory.launch(null)
-                }
-            }
-            .show()
+    private fun showImportOptions(anchor: View) {
+        showActionMenu(anchor, "添加书籍", listOf(
+            MenuChoice("选择文件（可多选）", R.drawable.ic_action_file, compact = "选择文件") { openBookFilePicker() },
+            MenuChoice("导入文件夹（含子文件夹）", R.drawable.ic_action_folder, compact = "导入文件夹") {
+                pickBooksDirectory.launch(null)
+            },
+        ), plainSource = headerActionButton)
     }
 
     private fun openBookFilePicker() {
@@ -1069,7 +1085,7 @@ class BookshelfActivity : ThemedActivity() {
     private fun launchReader(bookId: Long, sourceView: View?) {
         val intent = Intent(this, ReaderActivity::class.java)
         intent.putExtra("book_id", bookId)
-        if (com.metahumanz.pacilread.ui.TransitionMotionModeHelper.isFluidMode(settingsStore)) {
+        if (TransitionMotionModeHelper.isFluidMode(settingsStore)) {
             LaunchSourceTransition.attachBoundsOnly(intent, sourceView)
         }
         startActivity(intent)
@@ -1077,6 +1093,29 @@ class BookshelfActivity : ThemedActivity() {
 
     private fun showBookActions(book: BookRecord, sourceView: View?) {
         dismissBookActionsPopup()
+        val choices = buildList {
+            add(MenuChoice("打开", R.drawable.ic_action_open) { openBook(book.id, sourceView) })
+            add(MenuChoice(if (book.pinned) "取消置顶" else "置顶到顶部",
+                if (book.pinned) R.drawable.ic_action_unpin else R.drawable.ic_action_pin) {
+                safeExecute({
+                    databaseHelper.setPinned(book.id, !book.pinned)
+                    runOnBookshelfUiThread { refreshBooks() }
+                }, "toggle book pin")
+            })
+            add(MenuChoice("分类与阅读状态", R.drawable.ic_action_tag) {
+                showBookClassificationDialog(book, sourceView)
+            })
+            add(MenuChoice("设置自定义封面", R.drawable.ic_action_cover) { openCoverPicker(book.id) })
+            if (!book.coverPath.isNullOrBlank()) {
+                add(MenuChoice("移除封面", R.drawable.ic_action_remove) { removeCover(book) })
+            }
+            add(MenuChoice("删除", R.drawable.ic_action_delete, danger = true) { confirmDelete(book) })
+        }
+        if (ThemeModeHelper.resolveAppTokens(this).glassPanelsEnabled) {
+            showActionMenu(sourceView, book.title?.ifBlank { null } ?: "未命名书籍",
+                choices, showHeading = true)
+            return
+        }
         val panel = LinearLayout(this)
         panel.orientation = LinearLayout.VERTICAL
         panel.setBackgroundResource(R.drawable.bg_app_dialog)
@@ -1110,48 +1149,21 @@ class BookshelfActivity : ThemedActivity() {
         dividerParams.bottomMargin = dp(6)
         panel.addView(divider, dividerParams)
 
-        val itemList: MutableList<String> = ArrayList()
-        itemList.add("打开")
-        itemList.add(if (book.pinned) "取消置顶" else "置顶到顶部")
-        itemList.add("分类")
-        itemList.add("设置自定义封面")
-        if (!book.coverPath.isNullOrBlank()) {
-            itemList.add("移除封面")
+        choices.forEach { item ->
+            panel.addView(createBookActionRow(item.label, item.danger) {
+                dismissBookActionsPopup()
+                item.select()
+            })
         }
-        itemList.add("删除")
-        for (item in itemList) {
-            panel.addView(
-                createBookActionRow(item, "删除" == item) {
-                    dismissBookActionsPopup()
-                    when (item) {
-                        "打开" -> openBook(book.id, sourceView)
-                        "分类" -> showBookClassificationDialog(book)
-                        "设置自定义封面" -> openCoverPicker(book.id)
-                        "移除封面" -> removeCover(book)
-                        "删除" -> confirmDelete(book)
-                        else -> safeExecute({
-                            databaseHelper.setPinned(book.id, !book.pinned)
-                            runOnBookshelfUiThread { refreshBooks() }
-                        }, "toggle book pin")
-                    }
-                },
-            )
-        }
-
-        val popupWidth = Math.min(dp(300), Math.max(dp(232), resources.displayMetrics.widthPixels - dp(32)))
-        val popup = PopupWindow(panel, popupWidth, ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        val width = Math.min(dp(300), Math.max(dp(232), resources.displayMetrics.widthPixels - dp(32)))
+        val popup = PopupWindow(panel, width, ViewGroup.LayoutParams.WRAP_CONTENT, true)
         bookActionsPopup = popup
         popup.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
         popup.isOutsideTouchable = true
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
-            popup.elevation = dp(10).toFloat()
-        }
-        if (sourceView != null) {
-            popup.showAsDropDown(sourceView, 0, -sourceView.height, Gravity.END)
-        } else {
-            val root = findViewById<View>(android.R.id.content)
-            popup.showAtLocation(root, Gravity.CENTER, 0, 0)
-        }
+        popup.elevation = dp(10).toFloat()
+        if (sourceView != null) popup.showAsDropDown(sourceView, 0, -sourceView.height, Gravity.END)
+        else popup.showAtLocation(findViewById(R.id.main_root), Gravity.CENTER, 0, 0)
+        popup.setOnDismissListener { if (bookActionsPopup === popup) bookActionsPopup = null }
     }
 
     private fun createBookActionRow(text: String, danger: Boolean, action: Runnable): TextView {
@@ -1178,11 +1190,17 @@ class BookshelfActivity : ThemedActivity() {
         return row
     }
 
-    private fun showBookClassificationDialog(book: BookRecord) {
+    private fun showBookClassificationDialog(book: BookRecord, source: View?) {
         val content = LinearLayout(this)
         content.orientation = LinearLayout.VERTICAL
-        content.setPadding(dp(20), dp(8), dp(20), 0)
-
+        content.addView(TextView(this).apply {
+            text = book.title
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextAppearance(R.style.AppChromeCaption)
+            setTextColor(ThemeModeHelper.resolveAppTokens(context).textSecondary)
+            setPadding(0, 0, 0, dp(10))
+        })
         val tagsInput = classificationInput("标签，用逗号分隔")
         tagsInput.setText(book.tags?.joinToString(", ") ?: "")
         content.addView(tagsInput)
@@ -1193,7 +1211,7 @@ class BookshelfActivity : ThemedActivity() {
             tagsInput,
         )
 
-        val seriesInput = classificationInput("系列名称，可留空")
+        val seriesInput = newSeriesInput()
         seriesInput.setText(book.series ?: "")
         val seriesParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1221,10 +1239,17 @@ class BookshelfActivity : ThemedActivity() {
         statusRow.addView(unread, weightedButtonParams(0))
         statusRow.addView(reading, weightedButtonParams(dp(6)))
         statusRow.addView(finished, weightedButtonParams(dp(6)))
+        val tokens = ThemeModeHelper.resolveAppTokens(this)
+        if (tokens.glassPanelsEnabled) GlassPanelControls.segmentTrack(statusRow, tokens)
         val refreshStatus = Runnable {
-            AppUiUtils.styleSelectionButton(this, unread, BookRecord.STATUS_UNREAD == statusHolder[0])
-            AppUiUtils.styleSelectionButton(this, reading, BookRecord.STATUS_READING == statusHolder[0])
-            AppUiUtils.styleSelectionButton(this, finished, BookRecord.STATUS_FINISHED == statusHolder[0])
+            fun bind(button: Button, status: String) {
+                val selected = status == statusHolder[0]
+                if (tokens.glassPanelsEnabled) GlassPanelControls.segment(button, tokens, selected)
+                else AppUiUtils.styleSelectionButton(this, button, selected)
+            }
+            bind(unread, BookRecord.STATUS_UNREAD)
+            bind(reading, BookRecord.STATUS_READING)
+            bind(finished, BookRecord.STATUS_FINISHED)
         }
         unread.setOnClickListener {
             statusHolder[0] = BookRecord.STATUS_UNREAD
@@ -1246,43 +1271,33 @@ class BookshelfActivity : ThemedActivity() {
         rowParams.topMargin = dp(8)
         content.addView(statusRow, rowParams)
 
-        AlertDialog.Builder(this)
-            .setTitle("分类")
-            .setView(content)
-            .setNegativeButton("取消", null)
-            .setPositiveButton("保存") { _, _ ->
-                safeExecute({
-                    databaseHelper.updateBookClassification(
-                        book.id,
-                        parseTags(tagsInput.text?.toString() ?: ""),
-                        seriesInput.text?.toString() ?: "",
-                        statusHolder[0],
-                    )
-                    runOnBookshelfUiThread { refreshBooks() }
-                }, "update book classification")
-            }
-            .show()
+        showShelfPanel(source, "分类与阅读状态", content, "保存") {
+            safeExecute({
+                databaseHelper.updateBookClassification(
+                    book.id,
+                    parseTags(tagsInput.text?.toString() ?: ""),
+                    seriesInput.text?.toString() ?: "",
+                    statusHolder[0],
+                )
+                runOnBookshelfUiThread { refreshBooks() }
+            }, "update book classification")
+        }
     }
 
     private fun showBatchClassificationActions() {
         if (selectedBookIds.isEmpty()) return
-        val actions = arrayOf("添加标签", "移除标签", "设置系列", "清除系列", "设置阅读状态")
-        AlertDialog.Builder(this)
-            .setTitle("批量分类")
-            .setItems(actions) { _, which ->
-                if (which == 0) showBatchTagInput(true)
-                else if (which == 1) showBatchTagInput(false)
-                else if (which == 2) showBatchSeriesInput()
-                else if (which == 3) applyBatchSeries("")
-                else showBatchStatusDialog()
-            }
-            .show()
+        showActionMenu(batchClassifyButton, "批量分类", listOf(
+            MenuChoice("添加标签", R.drawable.ic_action_tag) { showBatchTagInput(true) },
+            MenuChoice("移除标签", R.drawable.ic_action_remove) { showBatchTagInput(false) },
+            MenuChoice("设置系列", R.drawable.ic_action_series) { showBatchSeriesInput() },
+            MenuChoice("清除系列", R.drawable.ic_action_remove, danger = true) { applyBatchSeries("") },
+            MenuChoice("设置阅读状态", R.drawable.ic_action_status) { showBatchStatusDialog() },
+        ))
     }
 
     private fun showBatchTagInput(add: Boolean) {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(10), dp(20), dp(4))
         }
         val input = classificationInput("标签，用逗号分隔")
         container.addView(input)
@@ -1292,33 +1307,21 @@ class BookshelfActivity : ThemedActivity() {
             BookshelfFilter.collectTagCounts(allBooks),
             input,
         )
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(if (add) "添加标签" else "移除标签")
-            .setView(container)
-            .setNegativeButton("取消", null)
-            .setPositiveButton("确定") { _, _ ->
-                val tags = parseTags(input.text?.toString() ?: "")
-                val ids: Set<Long> = HashSet(selectedBookIds)
-                safeExecute({
-                    if (add) databaseHelper.addTagsToBooks(ids, tags) else databaseHelper.removeTagsFromBooks(ids, tags)
-                    runOnBookshelfUiThread { refreshBooks() }
-                }, if (add) "batch add tags" else "batch remove tags")
-            }
-            .create()
-        dialog.show()
-        AppThemeStylist.applyToDialog(this, dialog.findViewById(android.R.id.content), forReader = false)
+        showShelfPanel(batchClassifyButton, if (add) "添加标签" else "移除标签", container, "确定") {
+            val tags = parseTags(input.text?.toString() ?: "")
+            val ids: Set<Long> = HashSet(selectedBookIds)
+            safeExecute({
+                if (add) databaseHelper.addTagsToBooks(ids, tags) else databaseHelper.removeTagsFromBooks(ids, tags)
+                runOnBookshelfUiThread { refreshBooks() }
+            }, if (add) "batch add tags" else "batch remove tags")
+        }
     }
 
     private fun showBatchSeriesInput() {
-        val input = classificationInput("系列名称")
-        val padding = dp(20)
-        input.setPadding(padding, dp(12), padding, dp(12))
-        AlertDialog.Builder(this)
-            .setTitle("设置系列")
-            .setView(input)
-            .setNegativeButton("取消", null)
-            .setPositiveButton("确定") { _, _ -> applyBatchSeries(input.text?.toString() ?: "") }
-            .show()
+        val input = newSeriesInput()
+        showShelfPanel(batchClassifyButton, "设置系列", input, "确定") {
+            applyBatchSeries(input.text.toString().trim())
+        }
     }
 
     private fun applyBatchSeries(series: String) {
@@ -1330,27 +1333,38 @@ class BookshelfActivity : ThemedActivity() {
     }
 
     private fun showBatchStatusDialog() {
-        val labels = arrayOf("未读", "阅读中", "已读完")
-        val values = arrayOf(BookRecord.STATUS_UNREAD, BookRecord.STATUS_READING, BookRecord.STATUS_FINISHED)
-        AlertDialog.Builder(this)
-            .setTitle("设置阅读状态")
-            .setItems(labels) { _, which ->
-                val ids: Set<Long> = HashSet(selectedBookIds)
-                safeExecute({
-                    databaseHelper.setReadingStatusForBooks(ids, values[which])
-                    runOnBookshelfUiThread { refreshBooks() }
-                }, "batch set reading status")
-            }
-            .show()
+        val ids: Set<Long> = HashSet(selectedBookIds)
+        fun changeStatus(status: String) {
+            safeExecute({
+                databaseHelper.setReadingStatusForBooks(ids, status)
+                runOnBookshelfUiThread { refreshBooks() }
+            }, "batch set reading status")
+        }
+        showActionMenu(batchClassifyButton, "设置阅读状态", listOf(
+            MenuChoice("未读", R.drawable.ic_action_open) { changeStatus(BookRecord.STATUS_UNREAD) },
+            MenuChoice("阅读中", R.drawable.ic_action_status) { changeStatus(BookRecord.STATUS_READING) },
+            MenuChoice("已读完", R.drawable.ic_action_read) { changeStatus(BookRecord.STATUS_FINISHED) },
+        ))
     }
 
-    private fun classificationInput(hint: String): EditText {
-        val input = EditText(this)
+    private fun newSeriesInput(): EditText {
+        val names = allBooks.mapNotNull { it.series?.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+        return android.widget.AutoCompleteTextView(this).apply {
+            styleClassificationInput(this, "系列名称，可留空")
+            threshold = 1
+            bindSuggestions(this@BookshelfActivity, names)
+            setOnClickListener { if (text.isEmpty() && names.isNotEmpty()) showDropDown() }
+        }
+    }
+
+    private fun classificationInput(hint: String): EditText =
+        EditText(this).also { styleClassificationInput(it, hint) }
+
+    private fun styleClassificationInput(input: EditText, hint: String) {
         input.hint = hint
         input.isSingleLine = true
         input.setBackgroundResource(R.drawable.bg_app_input)
         input.setPadding(dp(12), dp(10), dp(12), dp(10))
-        return input
     }
 
     private fun classificationStatusButton(text: String): Button {
@@ -1427,13 +1441,15 @@ class BookshelfActivity : ThemedActivity() {
     }
 
     private fun confirmDelete(book: BookRecord) {
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("删除书籍")
+        AppPrompt(this, "删除书籍")
             .setMessage("确定要删除《" + book.title + "》吗？")
             .setNegativeButton("取消", null)
             .setPositiveButton("删除") { _, _ ->
                 safeExecute({
-                    databaseHelper.deleteBook(book.id)
+                    if (!databaseHelper.deleteBook(book.id)) {
+                        runOnBookshelfUiThread { showToast("书库写入失败，未删除书籍。请检查存储空间。") }
+                        return@safeExecute
+                    }
                     BookSearchIndex.delete(this, book.id)
                     runOnBookshelfUiThread {
                         refreshBooks()
@@ -1441,11 +1457,7 @@ class BookshelfActivity : ThemedActivity() {
                     }
                 }, "delete book")
             }
-            .create()
-        dialog.setOnShowListener {
-            dialog.window?.setBackgroundDrawableResource(R.drawable.bg_app_dialog)
-        }
-        dialog.show()
+            .show(destructive = true)
     }
 
     private fun selectedBooksSnapshot(): List<BookRecord> {
@@ -1459,15 +1471,20 @@ class BookshelfActivity : ThemedActivity() {
     private fun confirmBatchDelete() {
         val selected = selectedBooksSnapshot()
         if (selected.isEmpty()) return
-        AlertDialog.Builder(this)
-            .setTitle("删除 " + selected.size + " 本书籍")
+        AppPrompt(this, "删除 " + selected.size + " 本书籍")
             .setMessage("将删除所选书籍、章节、书签和本地文件，此操作不可撤销。")
             .setNegativeButton("取消", null)
             .setPositiveButton("删除") { _, _ ->
                 val ids: Set<Long> = HashSet(selectedBookIds)
                 showLoading("正在删除 " + ids.size + " 本书籍...")
                 safeExecute({
-                    databaseHelper.deleteBooks(ids)
+                    if (!databaseHelper.deleteBooks(ids)) {
+                        runOnBookshelfUiThread {
+                            hideLoading()
+                            showToast("书库写入失败，未删除书籍。请检查存储空间。")
+                        }
+                        return@safeExecute
+                    }
                     for (id in ids) BookSearchIndex.delete(this, id)
                     runOnBookshelfUiThread {
                         selectedBookIds.clear()
@@ -1478,7 +1495,7 @@ class BookshelfActivity : ThemedActivity() {
                     }
                 }, "batch delete books")
             }
-            .show()
+            .show(destructive = true)
     }
 
     private fun startBatchExport() {

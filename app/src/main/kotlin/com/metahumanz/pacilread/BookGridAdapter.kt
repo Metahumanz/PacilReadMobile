@@ -96,6 +96,9 @@ open class BookGridAdapter(context: Context) : BaseAdapter() {
         }
         holder.card.setTag(R.id.tag_dynamic_surface_role, AppThemeStylist.ROLE_CARD)
         holder.title.text = if (book.title.isNullOrBlank()) "未命名书籍" else book.title
+        holder.author.setTextColor(tokens.textSecondary)
+        holder.currentChapter.setTextColor(tokens.textSecondary)
+        holder.meta.setTextColor(tokens.textSecondary)
         holder.author.text = if (book.author.isNullOrBlank()) "未知作者" else book.author
         bindTagCapsules(holder.tagsContainer, book.tags.orEmpty(), tokens, maxVisible = 2)
         holder.currentChapter.text = currentChapterText(book)
@@ -177,7 +180,7 @@ open class BookGridAdapter(context: Context) : BaseAdapter() {
                     maxLines = 1
                     maxWidth = Math.round(density * 72f)
                     ellipsize = android.text.TextUtils.TruncateAt.END
-                    setTextColor(tokens.onPrimaryContainer)
+                    setTextColor(tokens.badgeText)
                     background = AppThemeStylist.createRoundedDrawable(
                         fillColor = tokens.primaryContainer,
                         strokeColor = 0,
