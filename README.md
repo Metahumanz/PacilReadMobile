@@ -1,16 +1,58 @@
 # PacilRead Mobile
 
-PacilRead 的原生 Android 版本，包名是 `com.metahumanz.pacilread`。
+PacilRead Mobile 是一款用 Kotlin 编写的 Android 本地阅读器，支持手机和平板。把 TXT、EPUB 或 PDF 放进书架，就能离线阅读。没有广告，也不接入在线书源。
 
-它不是把电脑端套进 WebView，而是用 Kotlin 重新做了一套手机和平板界面。目标和 Windows 版一样：读自己的本地书，不加广告，不接书源，也尽量不让无关功能打断阅读。
+[下载 APK](https://github.com/Metahumanz/PacilReadMobile/releases/latest) · [安装](#安装) · [跨端同步](#和-windows-版一起用) · [自己编译](#自己编译)
 
-## 界面
+## 书架
 
-手机端保留了和 Windows 版相近的书架整理方式，但阅读页、菜单和触控操作都是按小屏重新做的。
+在封面网格和列表之间切换，置顶正在读的书，或者用书名、作者和标签搜索。点搜索框旁的漏斗，可以把标签、系列和阅读状态组合起来筛选。
 
-<p align="center">
-  <img src="docs/screenshots/bookshelf.jpg" alt="PacilRead Mobile 书架" width="42%">
-</p>
+<table>
+  <tr>
+    <td width="33%"><a href="docs/screenshots/shelf-grid.png"><img src="docs/screenshots/shelf-grid.png" alt="双列封面书架，山海经已置顶，搜索框下方有常用标签"></a></td>
+    <td width="33%"><a href="docs/screenshots/shelf-list.png"><img src="docs/screenshots/shelf-list.png" alt="点选经典标签，列表显示 12 本中的 6 本"></a></td>
+    <td width="33%"><a href="docs/screenshots/shelf-filter.png"><img src="docs/screenshots/shelf-filter.png" alt="书架筛选面板中同时勾选经典和小说，匹配 3 本"></a></td>
+  </tr>
+  <tr>
+    <td align="center">封面与置顶</td>
+    <td align="center">快捷标签</td>
+    <td align="center">多标签筛选</td>
+  </tr>
+</table>
+
+例如，同时选中「经典」和「小说」，用「同时包含」就能找出经典小说，换成「包含任一」则会列出带有其中任意标签的书。长按漏斗可以清空筛选。在「设置 → 书架与首页」里，还可以分别开关常用标签、系列和阅读状态的快捷入口。
+
+**批量导入**时，点书架右上角的加号，选择「导入文件夹」。应用会扫描子文件夹，你可以先查看清单、挑选书目、设置重复文件的处理方式，也可以用文件夹名自动打标签。书籍分批保存，写入失败时可以只重试尚未保存的部分。
+
+## 液态玻璃
+
+在「设置 → 底栏与液态玻璃」里选择「悬浮胶囊」，再选「标准」或「极致」。滑动书架时，封面的颜色会透过底栏。按住底栏拖动，选中的图标随透镜抬起，页面也会跟着移动。
+
+<table>
+  <tr>
+    <td width="33%"><a href="docs/screenshots/glass-menu.png"><img src="docs/screenshots/glass-menu.png" alt="书架加号展开半透明菜单，可选择文件或导入文件夹"></a></td>
+    <td width="33%"><a href="docs/screenshots/glass-lens.png"><img src="docs/screenshots/glass-lens.png" alt="深色书架上按住书架图标，透镜抬起并折射下方的封面颜色"></a></td>
+    <td width="33%"><a href="docs/screenshots/glass-options.png"><img src="docs/screenshots/glass-options.png" alt="手机设置中选中悬浮胶囊和极致模式，下方可调不透明度、染色强度和标签"></a></td>
+  </tr>
+  <tr>
+    <td align="center">快捷菜单</td>
+    <td align="center">按压透镜</td>
+    <td align="center">玻璃设置</td>
+  </tr>
+</table>
+
+在「流动」动效下，按住加号可以直接滑到选项上松手。关闭玻璃或改用「全宽停靠」，主界面会恢复原有按钮、菜单和弹窗动效。阅读器里的菜单与选字栏始终保留原有样式。
+
+## 偏好设置
+
+手机上点分类进入下一级，返回时子页沿原路退出。宽屏下，左侧保留分类，右侧直接调整选项。你可以分别设置浅色和深色外观，选择主题色、字体、材质与圆角，再把常用搭配保存为主题方案。
+
+<a href="docs/screenshots/settings-wide.png"><img src="docs/screenshots/settings-wide.png" alt="宽屏设置页左侧按类别排列，右侧展示主题预览、明暗模式和配色选项" width="100%"></a>
+
+以上截图来自运行 v1.5.0 正式版的 Android 15 模拟器，书目、封面和阅读记录均为演示数据。
+
+## 阅读与听书
 
 阅读页内置纸控、护眼和夜航三套预设，另外还能调整字体、字号、行距、页边距和背景图。
 
@@ -27,24 +69,11 @@ PacilRead 的原生 Android 版本，包名是 `com.metahumanz.pacilread`。
   </tr>
 </table>
 
-## 现在能做什么
-
-- 导入 TXT、EPUB 和 PDF，自动识别重复文件，也能把原书批量导出
-- 支持文件夹递归批量导入：可按子文件夹名自动打标签，先弹出极简摘要确认框，按需进入全屏清单逐本筛选与配置查重策略，导入过程显示进度并支持随时取消且不丢失已入库书籍
-- 本地书架支持标签、系列、阅读状态、搜索和批量管理；搜索栏下方直接横向平铺常用标签条，支持多选与 `且 / 或` 一键切换，标签较多时可打开轻量「全部标签」多选列表
-- 支持自定义封面，EPUB 可以自动提取书内封面
-- 阅读页按屏幕分页，横屏和平板可以使用双页布局
-- 支持平移、覆盖、仿真卷页、上下滚动和无动画等翻页方式
-- 点击、滑动、音量键、键盘和鼠标滚轮都可以翻页
-- 有目录、全文搜索、书签和替换规则，搜索索引会保存在本地
-- 选中文字后可以复制、搜索、替换、从这里朗读，也可以生成引用分享卡
-- 支持系统 TTS 和小米 MiMo，锁屏或切到后台后可以继续听
-- 通知栏可以暂停、继续和停止听书，也能设置睡眠定时
-- 支持自动翻页、自定义排版、阅读主题和背景图
-- 记录阅读时间，支持日、周、月、年统计和图片报告
-- 通过 WebDAV 同步阅读进度，并进行全量或增量备份恢复
-- 浅色、深色资源分别适配，应用界面和阅读正文可以分开设置，也支持一键双向同步与撤销
-- 高自由度动态主题与可选悬浮液态玻璃导航：保留云白、曜白、夜幕、极夜 4 套经典原味风格，支持 HCT 动态配色算法、自定义主题色、纯黑 OLED 模式、界面字体与字号缩放、圆角与材质细调及主题方案 JSON 导入导出（随 WebDAV 同步），全部配置平铺在设置页原生卡片内（高阶选项原地折叠）；悬浮底栏可选无 / 标准 / 极致液态玻璃，具备弹簧物理交互、抬升放大透镜并与页面左右滑动切换联动
+- **阅读**支持自动翻页，也可选择平移、覆盖、仿真卷页、上下滚动或无动画翻页。横屏或平板可以双页阅读，也能用音量键、键盘和鼠标滚轮翻页。
+- **查找与摘录**支持目录、全文搜索、书签和替换规则。选中文字后可以复制、搜索、替换、从这里朗读或生成引用分享卡。
+- **听书**支持系统 TTS 和小米 MiMo。锁屏后可继续播放，通知栏可以暂停、继续和停止，也可以设置睡眠定时。
+- **阅读统计**按日、周、月、年查看阅读时长，支持导出图片报告。
+- **书库管理**支持提取 EPUB 封面、自定义封面和批量导出原书。应用外观和阅读主题可以独立设置，也可以双向同步并撤销。
 
 ## 和 Windows 版一起用
 
@@ -56,17 +85,17 @@ WebDAV 也可以用来做完整备份。除了书架记录，还能同步章节�
 
 ## 安装
 
-正式版本会放在仓库的 Releases 页面，下载 APK 后安装即可。最低支持 Android 8.0（API 26）。
+支持 Android 8.0（API 26）及以上。在 [Releases](https://github.com/Metahumanz/PacilReadMobile/releases/latest) 下载以 `-release.apk` 结尾的安装包。已安装官方版本可直接覆盖升级，也可以在「设置 → 关于与更新」里检查更新。
 
 如果设备上已经装过使用另一套签名打包的旧版本，Android 会拒绝直接覆盖。需要保留旧数据时，不要急着卸载，先在旧版本里做好备份。
 
 ## 自己编译
 
-需要准备：
+应用包名为 `com.metahumanz.pacilread`。编译需要以下环境。
 
 - JDK 17
 - Android SDK，compileSdk 35
-- Windows、PowerShell 或普通命令行环境
+- Windows 命令行或 PowerShell，也可以在 macOS 上使用 [pack.sh](pack.sh)
 
 仓库统一使用 Gradle Wrapper，不需要单独安装 Gradle。
 
@@ -139,9 +168,10 @@ keytool -genkeypair -v -keystore .\pacilread-release.jks -storetype PKCS12 -alia
 
 ## 致谢 / 灵感来源
 
-做 PacilRead 时，我参考过下面两个项目的功能和交互：
+以下项目为阅读和界面交互提供了参考。
 
 - [Legado（阅读）](https://github.com/gedoor/legado)
 - [ReadAny](https://github.com/codedogQBY/ReadAny)
+- [FlClash](https://github.com/chen08209/FlClash) 和 [prism_ui](https://github.com/chen08209/prism_ui) 的悬浮底栏、快捷菜单与按压动效
 
 感谢它们把代码和思路公开出来。
