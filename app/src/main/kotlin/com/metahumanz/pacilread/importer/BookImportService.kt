@@ -6,6 +6,7 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.OpenableColumns
 import com.metahumanz.pacilread.model.ImportedBook
+import com.metahumanz.pacilread.storage.ImportStaging
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import java.io.File
 import java.io.FileInputStream
@@ -15,6 +16,12 @@ import java.io.InterruptedIOException
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
+
+internal class EmptyBookException : IOException("文件没有可读取的正文")
+
+internal fun requireBookText(chapters: List<ImportedBook.ChapterSeed>) {
+    if (chapters.none { !it.bodyText.isNullOrBlank() }) throw EmptyBookException()
+}
 
 open class BookImportService(context: Context) {
     private val context = context.applicationContext
@@ -65,6 +72,7 @@ open class BookImportService(context: Context) {
 
         val localCopy = File(booksDir, "${UUID.randomUUID()}$extension")
         val digest = MessageDigest.getInstance("SHA-256")
+        ImportStaging.current.begin(localCopy)
         try {
             context.contentResolver.openInputStream(uri).use { inputStream ->
                 FileOutputStream(localCopy).use { outputStream ->
@@ -76,10 +84,11 @@ open class BookImportService(context: Context) {
                         outputStream.write(buffer, 0, read)
                         digest.update(buffer, 0, read)
                     }
+                    outputStream.fd.sync()
                 }
             }
         } catch (error: Exception) {
-            localCopy.delete()
+            if (!localCopy.exists() || localCopy.delete()) ImportStaging.current.finish(localCopy)
             throw error
         }
         val parsedName = BookFileNameParser.parse(displayName)
@@ -204,11 +213,12 @@ open class BookImportService(context: Context) {
             }
             else -> {
                 parsedChapters = EpubChapterParser.parse(prepared.localCopy)
-                EpubChapterParser.extractCover(context, prepared.localCopy, "epub_cover")?.let {
-                    importedBook.coverPath = it.absolutePath
-                }
                 importedBook.bookType = "epub"
             }
+        }
+        requireBookText(parsedChapters)
+        if (importedBook.bookType == "epub") {
+            importedBook.coverPath = EpubChapterParser.extractCover(context, prepared.localCopy, "epub_cover")?.absolutePath
         }
         importedBook.chapters.addAll(parsedChapters)
         return importedBook
@@ -235,7 +245,7 @@ open class BookImportService(context: Context) {
         @JvmField val contentSha256: String,
     ) {
         fun deleteLocalCopy() {
-            if (localCopy.isFile) localCopy.delete()
+            if (!localCopy.exists() || localCopy.delete()) ImportStaging.current.finish(localCopy)
         }
     }
 

@@ -2,6 +2,8 @@ package com.metahumanz.pacilread
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
+import com.metahumanz.pacilread.ui.HomeSheet
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
@@ -24,11 +26,14 @@ import android.widget.TextView
 import com.metahumanz.pacilread.importer.BookDuplicateDetector
 import com.metahumanz.pacilread.importer.BookFileNameParser
 import com.metahumanz.pacilread.importer.BookImportService
+import com.metahumanz.pacilread.importer.EmptyBookException
 import com.metahumanz.pacilread.model.BookRecord
 import com.metahumanz.pacilread.reader.search.BookSearchIndex
 import com.metahumanz.pacilread.storage.JsonDatabase
 import com.metahumanz.pacilread.theme.AppThemeStylist
 import com.metahumanz.pacilread.theme.ThemeModeHelper
+import com.metahumanz.pacilread.ui.GlassPanelControls
+import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.Locale
 import java.util.concurrent.ExecutorService
@@ -44,7 +49,7 @@ import kotlin.math.roundToInt
  * 1. 扫描完成弹原生极简 `AlertDialog`：仅摘要文字 + 按子文件夹打标签勾选框 + 「查看或筛选清单」入口；
  *    直接点「跳过重复导入」或「发现重复询问」即可零负担开导；
  * 2. 需要逐本挑选、搜索、批量打标签时，再进入仿 `dialog_toc.xml` 的全屏清单页；
- * 3. 导入过程支持横向进度条、当前书名、随时取消与安全存盘（`flushDirtyNow()`）。
+ * 3. 每批书目和章节一起持久化，取消时再保存已经解析完成的部分。
  */
 internal class BookshelfFolderImportController(
     private val activity: Activity,
@@ -76,7 +81,7 @@ internal class BookshelfFolderImportController(
 
     private val cancelFlag = AtomicBoolean(false)
     private val queuedCandidates = AtomicReference<List<ImportCandidate>?>(null)
-    private var activeDialog: AlertDialog? = null
+    private var activeDialog: Dialog? = null
 
     fun release() {
         cancelFlag.set(true)
@@ -216,8 +221,7 @@ internal class BookshelfFolderImportController(
             dp(42),
         ).apply { topMargin = dp(12) })
 
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle("批量导入")
+        val dialog = AppPrompt(activity, "批量导入")
             .setView(content)
             .setNegativeButton("取消", null)
             .setNeutralButton("发现重复询问") { _, _ ->
@@ -236,17 +240,18 @@ internal class BookshelfFolderImportController(
                     policy = DuplicatePolicy.SKIP,
                 )
             }
-            .create()
+            .show { if (activeDialog === it) activeDialog = null }
 
         openListBtn.setOnClickListener {
             val initialAutoTag = autoTagCheck?.isChecked ?: false
-            dialog.dismiss()
-            showFullscreenImportList(scanResult, initialAutoTag)
+            if (dialog is com.metahumanz.pacilread.ui.HomeOverlay.PanelDialog) {
+                dialog.finish { showFullscreenImportList(scanResult, initialAutoTag) }
+            } else {
+                dialog.dismiss()
+                showFullscreenImportList(scanResult, initialAutoTag)
+            }
         }
-        dialog.setOnDismissListener { if (activeDialog == dialog) activeDialog = null }
         activeDialog = dialog
-        dialog.show()
-        AppThemeStylist.applyToDialog(activity, dialog.findViewById(android.R.id.content), forReader = false)
     }
 
     /**
@@ -393,9 +398,11 @@ internal class BookshelfFolderImportController(
             DuplicatePolicy.ASK to Button(activity).apply { text = "发现询问"; textSize = 12f; isAllCaps = false; minimumWidth = 0; minimumHeight = 0 },
             DuplicatePolicy.IMPORT_ALL to Button(activity).apply { text = "全部导入"; textSize = 12f; isAllCaps = false; minimumWidth = 0; minimumHeight = 0 },
         )
+        if (tokens.glassPanelsEnabled) GlassPanelControls.segmentTrack(policyRow, tokens)
         val refreshPolicyButtons = {
             for ((policy, btn) in policyButtons) {
-                AppThemeStylist.styleActionButton(
+                if (tokens.glassPanelsEnabled) GlassPanelControls.segment(btn, tokens, policy == duplicatePolicy)
+                else AppThemeStylist.styleActionButton(
                     activity,
                     btn,
                     if (policy == duplicatePolicy) AppThemeStylist.ROLE_PRIMARY_BUTTON else AppThemeStylist.ROLE_OUTLINE_BUTTON,
@@ -405,17 +412,21 @@ internal class BookshelfFolderImportController(
         }
         for ((idx, pair) in policyButtons.withIndex()) {
             val (policy, btn) = pair
+            if (tokens.glassPanelsEnabled) btn.setPadding(0, 0, 0, 0)
             btn.setOnClickListener {
                 duplicatePolicy = policy
                 refreshPolicyButtons()
             }
             policyRow.addView(btn, LinearLayout.LayoutParams(0, dp(34), 1f).apply {
-                if (idx > 0) leftMargin = dp(6)
+                if (idx > 0 && !tokens.glassPanelsEnabled) leftMargin = dp(6)
             })
         }
         refreshPolicyButtons()
         configCard.addView(policyRow)
-        root.addView(configCard, LinearLayout.LayoutParams(
+        // On a sheet the options scroll with the list. A short keyboard viewport
+        // must leave results reachable without dismissing the keyboard first.
+        val options = if (tokens.glassPanelsEnabled) LinearLayout(activity) else root
+        options.addView(configCard, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
         ).apply {
@@ -513,11 +524,25 @@ internal class BookshelfFolderImportController(
         }
 
         val listView = ListView(activity).apply {
+            if (tokens.glassPanelsEnabled) {
+                itemsCanFocus = true
+                addHeaderView(options, null, false)
+                GlassPanelControls.input(extraTagsInput, tokens)
+                addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+                    if (bottom - top < oldBottom - oldTop && searchBox.hasFocus()) {
+                        post {
+                            if (searchBox.hasFocus() && adapter.count > 0) {
+                                setSelectionFromTop(headerViewsCount, 0)
+                            }
+                        }
+                    }
+                }
+            }
             this.adapter = adapter
             dividerHeight = max(1, dp(1) / 2)
             overScrollMode = View.OVER_SCROLL_NEVER
             setOnItemClickListener { _, _, position, _ ->
-                val realIdx = visibleIndices[position]
+                val realIdx = visibleIndices.getOrNull(position - headerViewsCount) ?: return@setOnItemClickListener
                 checkedFlags[realIdx] = !checkedFlags[realIdx]
                 adapter.notifyDataSetChanged()
                 updateCounts()
@@ -564,7 +589,7 @@ internal class BookshelfFolderImportController(
         // 底部固定操作栏
         val bottomBar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = ColorDrawable(tokens.appSurface)
+            if (!tokens.glassPanelsEnabled) background = ColorDrawable(tokens.appSurface)
             setPadding(dp(16), dp(10), dp(16), dp(14))
         }
         val cancelBtn = Button(activity).apply {
@@ -580,7 +605,7 @@ internal class BookshelfFolderImportController(
         root.addView(bottomBar)
 
         // 处理全屏系统栏安全内边距
-        root.setOnApplyWindowInsetsListener { view, insets ->
+        if (!tokens.glassPanelsEnabled) root.setOnApplyWindowInsetsListener { view, insets ->
             val topInset: Int
             val bottomInset: Int
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -600,6 +625,28 @@ internal class BookshelfFolderImportController(
 
         updateCounts()
 
+        if (tokens.glassPanelsEnabled) {
+            val sheet = HomeSheet(activity, tokens)
+            root.background = null
+            titleCol.getChildAt(0).visibility = View.GONE
+            closeBtn.visibility = View.GONE
+            headerStats.gravity = Gravity.CENTER
+            bottomBar.setPadding(0, dp(10), 0, 0)
+            topBar.setPadding(0, 0, 0, dp(8))
+            cancelBtn.setOnClickListener { sheet.window.requestCancel() }
+            startBtn.setOnClickListener {
+                val chosen = files.filterIndexed { index, _ -> checkedFlags[index] }
+                val extraTags = parseTagInput(extraTagsInput.text?.toString())
+                val useFolderTags = autoTagCheck.isEnabled && autoTagCheck.isChecked
+                sheet.window.finish {
+                    if (chosen.isNotEmpty()) startPreparedPipeline(chosen, useFolderTags, extraTags, duplicatePolicy)
+                }
+            }
+            activeDialog = sheet.window
+            sheet.window.setOnDismissListener { if (activeDialog === it) activeDialog = null }
+            sheet.present("选择导入书籍", root, fillHeight = true)
+            return
+        }
         val dialog = AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Light_NoActionBar_Fullscreen)
             .setView(root)
             .create()
@@ -619,9 +666,8 @@ internal class BookshelfFolderImportController(
                 startPreparedPipeline(chosen, useFolderTags, extraTags, duplicatePolicy)
             }
         }
-        dialog.setOnDismissListener { if (activeDialog == dialog) activeDialog = null }
         activeDialog = dialog
-        dialog.show()
+        dialog.showAppDialog(activity, fullscreen = true) { if (activeDialog == dialog) activeDialog = null }
     }
 
     private fun startPreparedPipeline(
@@ -673,7 +719,7 @@ internal class BookshelfFolderImportController(
                     failures.add(
                         FailureDetail(
                             displayName = file.displayName.ifBlank { file.uri.lastPathSegment ?: "未知文件" },
-                            reason = error.message ?: error.javaClass.simpleName,
+                            reason = if (error is SecurityException) "没有读取权限，请重新选择文件" else "无法读取或暂存文件，请检查文件和可用空间",
                         ),
                     )
                     Log.w(TAG, "导入预检失败: ${file.uri}", error)
@@ -708,26 +754,31 @@ internal class BookshelfFolderImportController(
             }
             val duplicates = BookDuplicateDetector.detect(existingCandidates, incomingCandidates)
 
+            // Host callbacks can be dropped on rotation. Keep ownership through the duplicate prompt
+            // until the worker takes it, so release() can always dispose of unclaimed files.
+            queuedCandidates.set(candidates)
+            if (!host.isActive() || Thread.currentThread().isInterrupted) {
+                discardQueued(candidates)
+                return@execute
+            }
             host.runOnUi(Runnable {
                 host.hideProgress()
-                if (!host.isActive()) {
-                    cleanupCandidates(candidates)
+                if (!host.isActive() || cancelFlag.get()) {
+                    discardQueued(candidates)
+                    if (host.isActive()) host.showToast("已取消导入")
                     return@Runnable
                 }
                 if (candidates.isEmpty()) {
+                    queuedCandidates.compareAndSet(candidates, null)
                     showImportResult(success = 0, skipped = 0, cancelled = false, failures = failures)
                     return@Runnable
                 }
                 if (duplicates.isEmpty() || policy == DuplicatePolicy.IMPORT_ALL) {
-                    commitImportCandidates(candidates, skippedDuplicates = 0, previousFailures = failures)
+                    commitImportCandidates(candidates, emptySet(), failures)
                     return@Runnable
                 }
                 if (policy == DuplicatePolicy.SKIP) {
-                    val remaining = ArrayList<ImportCandidate>()
-                    for (item in candidates) {
-                        if (duplicates.containsKey(item.key)) item.prepared.deleteLocalCopy() else remaining.add(item)
-                    }
-                    commitImportCandidates(remaining, skippedDuplicates = duplicates.size, previousFailures = failures)
+                    commitImportCandidates(candidates, duplicates.keys, failures)
                     return@Runnable
                 }
                 showDuplicateConfirmDialog(candidates, duplicates, failures)
@@ -765,54 +816,68 @@ internal class BookshelfFolderImportController(
                 (activity.resources.displayMetrics.heightPixels * 0.34f).roundToInt(),
             )
         }
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle("发现 ${duplicates.size} 本重复书籍")
+        val dialog = AppPrompt(activity, "发现 ${duplicates.size} 本重复书籍")
             .setView(scroll)
             .setNegativeButton("跳过重复") { _, _ ->
-                val remaining = ArrayList<ImportCandidate>()
-                for (item in candidates) {
-                    if (duplicates.containsKey(item.key)) item.prepared.deleteLocalCopy() else remaining.add(item)
-                }
-                commitImportCandidates(remaining, skippedDuplicates = duplicates.size, previousFailures = failures)
+                commitImportCandidates(candidates, duplicates.keys, failures)
             }
             .setPositiveButton("仍然全部导入") { _, _ ->
-                commitImportCandidates(candidates, skippedDuplicates = 0, previousFailures = failures)
+                commitImportCandidates(candidates, emptySet(), failures)
             }
-            .create()
-        dialog.setOnCancelListener { cleanupCandidates(candidates) }
-        dialog.setOnDismissListener { if (activeDialog == dialog) activeDialog = null }
+            .setOnCancelListener { discardQueued(candidates) }
+            .show { if (activeDialog === it) activeDialog = null }
         activeDialog = dialog
-        dialog.show()
-        AppThemeStylist.applyToDialog(activity, dialog.findViewById(android.R.id.content), forReader = false)
     }
 
     private fun commitImportCandidates(
         candidates: List<ImportCandidate>,
-        skippedDuplicates: Int,
+        skipKeys: Set<String>,
         previousFailures: List<FailureDetail>,
     ) {
-        if (candidates.isEmpty()) {
-            host.refreshBooks()
-            showImportResult(success = 0, skipped = skippedDuplicates, cancelled = false, failures = previousFailures)
-            return
-        }
+        if (!host.isActive() || queuedCandidates.get() !== candidates) return
+        val count = candidates.size - skipKeys.size
         cancelFlag.set(false)
-        queuedCandidates.set(candidates)
         host.showProgress(
-            message = "正在导入 1/${candidates.size}",
-            detail = candidates.first().prepared.displayName,
+            message = if (count > 0) "正在导入 1/$count" else "正在跳过重复书籍",
+            detail = candidates.firstOrNull { it.key !in skipKeys }?.prepared?.displayName,
             current = 0,
-            total = candidates.size,
+            total = count,
             onCancel = { cancelFlag.set(true) },
         )
         executor.execute {
-            val books = queuedCandidates.getAndSet(null) ?: return@execute
+            if (!queuedCandidates.compareAndSet(candidates, null)) return@execute
+            val books = if (skipKeys.isEmpty()) candidates else candidates.filter { item ->
+                val skip = item.key in skipKeys
+                if (skip) item.prepared.deleteLocalCopy()
+                !skip
+            }
             var success = 0
             var cancelled = false
             val failures = ArrayList(previousFailures)
-            val saveIndividually = books.size == 1
             val warmupBookIds = ArrayList<Long>()
-            try {
+            val pending = ArrayList<Pair<ImportCandidate, Long>>(SAVE_INTERVAL)
+            // Keep only the original URIs and final tag choices for retry, never the staged copies.
+            val retry = ArrayList<BookImportService.DiscoveredBookFile>()
+            var unprocessed = 0
+            fun retryLater(item: ImportCandidate) {
+                item.prepared.deleteLocalCopy()
+                retry.add(item.file.copy(folderTags = item.tags))
+            }
+            databaseHelper.ImportBatch().use { batch ->
+                fun persist(): Boolean {
+                    if (pending.isEmpty()) return true
+                    try {
+                        batch.commit()
+                    } catch (error: Exception) {
+                        Log.e(TAG, "保存导入批次失败", error)
+                        for ((item, _) in pending) retryLater(item)
+                        return false
+                    }
+                    success += pending.size
+                    if (books.size <= MAX_INDEX_WARMUP_BOOKS) warmupBookIds.addAll(pending.map { it.second })
+                    pending.clear()
+                    return true
+                }
                 for ((index, item) in books.withIndex()) {
                     if (cancelFlag.get() || Thread.currentThread().isInterrupted || !host.isActive()) {
                         cancelled = true
@@ -828,33 +893,49 @@ internal class BookshelfFolderImportController(
                             onCancel = { cancelFlag.set(true) },
                         )
                     })
-                    try {
-                        val importedBook = importService.parsePrepared(item.prepared, false)
-                        val bookId = databaseHelper.insertImportedBook(
-                            importedBook = importedBook,
-                            saveImmediately = saveIndividually,
-                            initialTags = item.tags,
-                        )
-                        if (books.size <= MAX_INDEX_WARMUP_BOOKS) warmupBookIds.add(bookId)
-                        success++
+                    val parsed = try {
+                        importService.parsePrepared(item.prepared, false)
                     } catch (error: Exception) {
                         item.prepared.deleteLocalCopy()
-                        failures.add(FailureDetail(item.prepared.displayName, error.message ?: error.javaClass.simpleName))
-                        Log.w(TAG, "导入书籍失败: ${item.prepared.displayName}", error)
+                        val reason = when {
+                            error is EmptyBookException -> "文件没有可读取的正文"
+                            item.prepared.extension == ".epub" -> "无法读取 EPUB，请检查文件是否完整、是否有可读章节"
+                            item.prepared.extension == ".pdf" -> "无法读取 PDF，请检查文件是否完整或需要密码"
+                            else -> "未能读取正文，请检查文件内容和编码"
+                        }
+                        failures.add(FailureDetail(item.prepared.displayName, reason))
+                        Log.w(TAG, "解析书籍失败: ${item.prepared.displayName}", error)
+                        continue
                     }
-                    if (!saveIndividually && (index + 1) % SAVE_INTERVAL == 0) {
-                        databaseHelper.flushDirtyNow()
+                    val storageFailed = try {
+                        pending.add(item to batch.add(parsed, item.tags))
+                        pending.size >= SAVE_INTERVAL && !persist()
+                    } catch (error: IOException) {
+                        Log.e(TAG, "保存章节失败", error)
+                        persist()
+                        retryLater(item)
+                        true
+                    } catch (error: Exception) {
+                        item.prepared.deleteLocalCopy()
+                        failures.add(FailureDetail(item.prepared.displayName, "无法保存这本书"))
+                        Log.w(TAG, "导入书籍失败: ${item.prepared.displayName}", error)
+                        false
+                    }
+                    if (storageFailed) {
+                        val remaining = books.subList(index + 1, books.size)
+                        unprocessed = remaining.size
+                        remaining.forEach(::retryLater)
+                        return@use
                     }
                 }
-            } finally {
-                // 即使中途取消，也确保已入库书籍立即落盘不丢失
-                if (!saveIndividually) databaseHelper.flushDirtyNow()
+                // A cancellation still commits the books that completed parsing before it.
+                persist()
             }
 
             host.runOnUi(Runnable {
                 host.hideProgress()
                 host.refreshBooks()
-                showImportResult(success, skippedDuplicates, cancelled, failures)
+                showImportResult(success, skipKeys.size, cancelled, failures, retry, unprocessed)
                 for (bookId in warmupBookIds) {
                     executor.execute {
                         try {
@@ -872,32 +953,47 @@ internal class BookshelfFolderImportController(
         skipped: Int,
         cancelled: Boolean,
         failures: List<FailureDetail>,
+        retry: List<BookImportService.DiscoveredBookFile> = emptyList(),
+        unprocessed: Int = 0,
     ) {
         val parts = ArrayList<String>()
-        if (success > 0) parts.add("成功 $success 本")
+        if (success > 0 || retry.isNotEmpty()) parts.add("已保存 $success 本")
         if (skipped > 0) parts.add("跳过重复 $skipped 本")
         if (failures.isNotEmpty()) parts.add("失败 ${failures.size} 本")
+        if (retry.isNotEmpty()) parts.add("${retry.size - unprocessed} 本未保存")
+        if (unprocessed > 0) parts.add("${unprocessed} 本尚未处理")
         if (cancelled) parts.add("已中止剩余任务")
-        val summary = if (parts.isEmpty()) "没有可导入的书籍" else "导入完成：${parts.joinToString("，")}"
+        val summary = if (parts.isEmpty()) "没有可导入的书籍" else parts.joinToString("，")
 
-        if (failures.isEmpty()) {
+        if (failures.isEmpty() && retry.isEmpty()) {
             host.showToast(summary)
             return
         }
         val detail = buildString {
-            append(summary).append("\n\n失败明细：\n")
+            append(summary).append("。")
+            if (retry.isNotEmpty()) {
+                append("\n\n写入书库失败，请检查设备存储空间后重试。已保存的书不会重复导入。")
+            }
+            if (failures.isNotEmpty()) append("\n\n以下文件无法导入，请单独检查。\n")
             for (f in failures.take(20)) {
                 append("• ").append(f.displayName).append("：").append(f.reason).append('\n')
             }
             if (failures.size > 20) append("另有 ").append(failures.size - 20).append(" 本未展开")
         }.trim()
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle("导入结果")
-            .setMessage(detail)
-            .setPositiveButton("知道了", null)
-            .create()
-        dialog.show()
-        AppThemeStylist.applyToDialog(activity, dialog.findViewById(android.R.id.content), forReader = false)
+        val prompt = AppPrompt(activity, if (retry.isEmpty()) "导入结果" else "导入未完成").setMessage(detail)
+        if (retry.isEmpty()) {
+            prompt.setPositiveButton("知道了", null)
+        } else {
+            prompt.setNegativeButton("稍后", null)
+            prompt.setPositiveButton("重试 ${retry.size} 本") { _, _ ->
+                startPreparedPipeline(retry, autoFolderTags = true, extraTags = emptyList(), policy = DuplicatePolicy.ASK)
+            }
+        }
+        activeDialog = prompt.show { if (activeDialog === it) activeDialog = null }
+    }
+
+    private fun discardQueued(items: List<ImportCandidate>) {
+        if (queuedCandidates.compareAndSet(items, null)) cleanupCandidates(items)
     }
 
     private fun cleanupCandidates(items: List<ImportCandidate>) {
