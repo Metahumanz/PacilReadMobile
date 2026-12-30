@@ -333,8 +333,13 @@ open class WebDavBackupManager(
         val includeFiles = settingsStore.isWebDavSyncFilesEnabled
         val includeBackgrounds = settingsStore.isWebDavSyncBackgroundsEnabled
 
-        if (shouldSyncSettingsSnapshot()) uploadSettingsSnapshot(listener)
+        // New WebDAV roots reject PUT until every parent collection exists (HTTP 409).
+        webDavClient.ensureBackupRootDirectory()
+        if (shouldSyncSettingsSnapshot()) webDavClient.ensureAndroidSettingsDirectory()
         if (!shouldSyncDatabaseSnapshot()) {
+            if (includeFiles) webDavClient.ensureBookAssetDirectories()
+            uploadLocalAssets(listener, false, includeFiles, includeBackgrounds)
+            if (shouldSyncSettingsSnapshot()) uploadSettingsSnapshot(listener)
             cleanupLocalTempCache()
             settingsStore.webDavLastFullBackupAt = System.currentTimeMillis()
             listener.onStatus("全量备份完成")
@@ -374,7 +379,8 @@ open class WebDavBackupManager(
         Log.i(TAG, "[FullBackup] generationId=$generationId snapshotPrefix=$snapshotPath JSON count=${SYNC_JSON_FILES.size} asset count=${prepared.assets.size} chapter zip count=$chapterZipCount warnings count=${prepared.warnings.size}")
 
         listener.onStatus("创建完整快照...")
-        webDavClient.ensureBackupRootDirectory()
+        webDavClient.ensureDirectory(webDavClient.databaseBaseUrl())
+        webDavClient.ensureDirectory(webDavClient.syncBaseUrl())
         webDavClient.ensureSnapshotDirectories(snapshotPath)
         val snapshotBase = webDavClient.snapshotBaseUrl(snapshotPath)
         listener.onStatus("上传 JSON 数据文件...")
@@ -387,6 +393,8 @@ open class WebDavBackupManager(
             listener.onProgress(index + 1, SYNC_JSON_FILES.size)
         }
         uploadPreparedAssets(prepared.assets, snapshotBase, listener)
+        if (includeBackgrounds) uploadBackgroundIfPresent(listener)
+        if (shouldSyncSettingsSnapshot()) uploadSettingsSnapshot(listener)
         listener.onStatus("上传快照 manifest...")
         webDavClient.uploadText(snapshotBase + "database/" + MANIFEST_FILE, manifestText, "application/json; charset=utf-8")
         webDavClient.uploadText(snapshotBase + "sync/" + MANIFEST_FILE, manifestText, "application/json; charset=utf-8")
@@ -395,12 +403,9 @@ open class WebDavBackupManager(
         uploadSnapshotCommit(webDavClient.backupBaseUrl() + "sync/" + COMMIT_FILE, generationId, snapshotPath, manifestText)
 
         listener.onStatus("更新兼容镜像...")
-        webDavClient.ensureDirectory(webDavClient.backupBaseUrl() + "database/")
-        webDavClient.ensureDirectory(webDavClient.backupBaseUrl() + "sync/")
         if (includeFiles) webDavClient.ensureBookAssetDirectories()
         if (includeChapterText) webDavClient.ensureChapterTextDirectory()
         uploadLegacySnapshotMirror(dataDir, prepared.assets, manifestText, includeChapterText, includeFiles, listener)
-        if (includeBackgrounds) uploadBackgroundIfPresent(listener)
         cleanupRemoteUnreferencedAssetsIfEnabled(listener, includeChapterText, includeFiles, includeBackgrounds)
         settingsStore.webDavLastFullBackupAt = System.currentTimeMillis()
         cleanupLocalTempCache()
@@ -482,6 +487,8 @@ open class WebDavBackupManager(
                 uploadIncrementalLegacyMirror(dataDir, prepared.assets, manifestText, plan, listener)
             }
             saveLocalManifest(localManifest)
+        } else {
+            uploadLocalAssets(listener, false, includeFiles, includeBackgrounds)
         }
 
         if (shouldSyncSettingsSnapshot()) uploadSettingsSnapshot(listener)

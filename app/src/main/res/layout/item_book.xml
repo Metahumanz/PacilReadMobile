@@ -71,14 +71,14 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
-                    android:background="@drawable/bg_chip"
+                    android:background="@drawable/bg_app_badge_latest"
                     android:paddingStart="8dp"
                     android:paddingTop="3dp"
                     android:paddingEnd="8dp"
                     android:paddingBottom="3dp"
                     android:text="置顶"
-                    android:textColor="?attr/themeColorAppButtonPrimaryText"
-                    android:textSize="10sp"
+                    android:textColor="?attr/themeColorAppBadgeText"
+                    android:textSize="11sp"
                     android:visibility="gone" />
 
                 <TextView
@@ -86,12 +86,12 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
-                    android:background="@drawable/bg_app_outline_button_light"
+                    android:background="@drawable/bg_app_outline_button"
                     android:paddingStart="7dp"
                     android:paddingTop="3dp"
                     android:paddingEnd="7dp"
                     android:paddingBottom="3dp"
-                    android:textColor="?attr/themeColorAppBadgeText"
+                    android:textColor="?attr/themeColorAppTextPrimary"
                     android:textSize="10sp" />
             </LinearLayout>
 
@@ -103,6 +103,15 @@
                 android:layout_marginTop="7dp"
                 android:ellipsize="end"
                 android:maxLines="1" />
+
+            <LinearLayout
+                android:id="@+id/layout_tags_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/text_current_chapter"

@@ -1,5 +1,6 @@
 package com.metahumanz.pacilread.reader.modern.selection
 
+import com.metahumanz.pacilread.ui.safePopupArea
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
@@ -10,8 +11,6 @@ import android.graphics.Color
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
-import android.net.Uri
-import android.os.Build
 import android.text.InputType
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -68,6 +67,9 @@ class ReaderTextSelectionController(
     private var tts: ReaderTtsController? = null
     private var popupWindow: PopupWindow? = null
     private var popupAnimatingDismiss = false
+    private var popupPaperColor: Int? = null
+    private var popupTextColor: Int? = null
+    private var popupAvailableWidth = 0
     private var pendingTarget: Target? = null
     private var activeTarget: Target? = null
     private var longPressPending = false
@@ -302,41 +304,41 @@ class ReaderTextSelectionController(
 
     private fun showOrUpdatePopup() {
         if (!selectionActive || selectedText().isEmpty()) { dismissPopup(); return }
-        ensurePopupWindow()
-        val popup = popupWindow ?: return
         val root = views.readerRoot
         if (root.width <= 0 || root.height <= 0) return
+        val area = root.safePopupArea(ui.dp(8))
+        ensurePopupWindow(area.width)
+        val popup = popupWindow ?: return
         val wasShowing = popup.isShowing
         val shouldAnimateOpen = !wasShowing || popupAnimatingDismiss
-        if (!wasShowing) { popupAnimatingDismiss = false; popup.showAtLocation(root, Gravity.NO_GRAVITY, 0, 0) }
         val popupContent = popup.contentView
-        if (shouldAnimateOpen) { popupContent.animate().cancel(); popupAnimatingDismiss = false }
-        popupContent.measure(View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(root.height, View.MeasureSpec.AT_MOST))
-        val popupWidth = popupContent.measuredWidth; val popupHeight = popupContent.measuredHeight
-        val rootLocation = IntArray(2); root.getLocationOnScreen(rootLocation)
-        val margin = ui.dp(8)
-        val avoidanceRect = selectionAvoidanceRect(rootLocation)
-        var x = (lastRawX - rootLocation[0] - popupWidth / 2f).roundToInt()
-        var y = (lastRawY - rootLocation[1] - popupHeight - ui.dp(18)).roundToInt()
-        if (avoidanceRect != null) {
-            x = (avoidanceRect.centerX() - popupWidth / 2f).roundToInt()
-            val gap = ui.dp(12)
-            val topY = (avoidanceRect.top - popupHeight - gap).roundToInt()
-            val bottomY = (avoidanceRect.bottom + gap).roundToInt()
-            val topFits = topY >= margin
-            val bottomFits = bottomY + popupHeight <= root.height - margin
-            val topSpace = avoidanceRect.top - margin - gap
-            val bottomSpace = root.height - margin - avoidanceRect.bottom - gap
-            y = when {
-                topFits -> topY
-                bottomFits -> bottomY
-                topSpace >= bottomSpace -> margin
-                else -> root.height - popupHeight - margin
-            }
+        if (shouldAnimateOpen) {
+            popupContent.animate().cancel()
+            popupAnimatingDismiss = false
         }
-        x = ui.clamp(x, margin, max(margin, root.width - popupWidth - margin))
-        y = ui.clamp(y, margin, max(margin, root.height - popupHeight - margin))
-        popup.update(x, y, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        popupContent.measure(
+            View.MeasureSpec.makeMeasureSpec(area.width, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(area.height, View.MeasureSpec.AT_MOST),
+        )
+        val popupWidth = popupContent.measuredWidth
+        val popupHeight = popupContent.measuredHeight
+        val origin = IntArray(2)
+        root.rootView.getLocationOnScreen(origin)
+        val selection = selectionAvoidanceRect(origin)
+        val center = selection?.centerX() ?: (lastRawX - origin[0])
+        val x = area.clampLeft((center - popupWidth / 2f).roundToInt(), popupWidth)
+        val y = if (selection == null) {
+            area.clampTop((lastRawY - origin[1] - popupHeight - ui.dp(18)).roundToInt(), popupHeight)
+        } else {
+            area.besideSelection(selection.top.roundToInt(), selection.bottom.roundToInt(), popupHeight, ui.dp(12))
+        }
+        if (wasShowing) {
+            popup.update(x, y, popupWidth, popupHeight)
+        } else {
+            popup.width = popupWidth
+            popup.height = popupHeight
+            popup.showAtLocation(root, Gravity.TOP or Gravity.LEFT, x, y)
+        }
         if (shouldAnimateOpen) {
             popupContent.pivotX = popupWidth / 2f; popupContent.pivotY = popupHeight / 2f
             popupContent.scaleX = PredictiveBackScaleController.READER_MIN_SCALE; popupContent.scaleY = PredictiveBackScaleController.READER_MIN_SCALE; popupContent.alpha = 0f
@@ -354,31 +356,62 @@ class ReaderTextSelectionController(
         return rect
     }
 
-    private fun ensurePopupWindow() {
+    private fun invalidatePopupStyle() {
+        if (popupWindow?.isShowing != true) popupWindow = null
+    }
+
+    private fun ensurePopupWindow(availableWidth: Int) {
+        if (popupPaperColor != state.currentReaderPageColor || popupTextColor != state.currentReaderTextColor ||
+            popupAvailableWidth != availableWidth) invalidatePopupStyle()
         if (popupWindow != null) return
+        popupAvailableWidth = availableWidth
+        popupTextColor = state.currentReaderTextColor
+        popupPaperColor = state.currentReaderPageColor
+        val buttons = listOf(
+            createActionButton("复制", ::copySelection),
+            createActionButton("分享", ::shareSelection),
+            createActionButton("替换", ::replaceSelection),
+            createActionButton("搜索", ::searchSelection),
+            createActionButton("朗读", ::speakSelection),
+            createActionButton("编辑", ::editSelection),
+        )
         val container = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(ui.dp(8), ui.dp(7), ui.dp(8), ui.dp(7)); setBackgroundResource(R.drawable.bg_reader_menu_panel_solid)
+            orientation = LinearLayout.VERTICAL
+            setPadding(ui.dp(8), ui.dp(7), ui.dp(8), ui.dp(7))
+            setBackgroundResource(R.drawable.bg_reader_menu_panel_solid)
         }
-        val row1 = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            addView(createActionButton("复制", ::copySelection, true)); addView(createActionButton("分享", ::shareSelection, true)); addView(createActionButton("替换", ::replaceSelection, false))
+        for ((rowIndex, cells) in buttons.chunked(3).withIndex()) {
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            for ((index, button) in cells.withIndex()) {
+                row.addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (index < cells.lastIndex) rightMargin = ui.dp(6)
+                })
+            }
+            val width = if (rowIndex == 0) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
+            container.addView(row, LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                if (rowIndex > 0) topMargin = ui.dp(4)
+            })
         }
-        container.addView(row1)
-        val row2 = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            addView(createActionButton("搜索", ::searchSelection, true)); addView(createActionButton("朗读", ::speakSelection, true)); addView(createActionButton("编辑", ::editSelection, false))
-        }
-        container.addView(row2, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(4) })
         popupWindow = PopupWindow(container, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false).apply {
-            isOutsideTouchable = false; setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); isClippingEnabled = true
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) elevation = ui.dp(8).toFloat()
+            isOutsideTouchable = false
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            isClippingEnabled = true
+            elevation = ui.dp(8).toFloat()
         }
     }
 
-    private fun createActionButton(text: String, action: () -> Unit, marginEnd: Boolean) = Button(activity).apply {
-        this.text = text; isAllCaps = false; textSize = 12f; minWidth = 0; minHeight = ui.dp(38)
-        setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8)); setBackgroundResource(R.drawable.bg_reader_menu_button_solid); setTextColor(ui.themeColor(R.color.on_surface))
-        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (marginEnd) setMargins(0, 0, ui.dp(6), 0) }
+    private fun createActionButton(label: String, action: () -> Unit) = Button(activity).apply {
+        text = label
+        isAllCaps = false
+        textSize = 12f
+        minWidth = 0
+        minHeight = ui.dp(38)
+        setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8))
+        setBackgroundResource(R.drawable.bg_reader_menu_button_solid)
+        setTextColor(ui.themeColor(R.color.on_surface))
         setOnClickListener { dismissPopup(); action() }
     }
 
@@ -444,7 +477,7 @@ class ReaderTextSelectionController(
             text = "文字提取与复制"; setTextColor(ThemeModeHelper.resolveColor(activity, R.color.app_text_primary)); textSize = 22f; setTypeface(null, Typeface.BOLD)
         })
         titleColumn.addView(TextView(activity).apply {
-            text = "可先调整选中文字，再复制或生成分享图"; setTextColor(ThemeModeHelper.resolveColor(activity, R.color.app_text_muted)); textSize = 13f
+            text = "编辑后可复制或生成分享图"; setTextColor(ThemeModeHelper.resolveColor(activity, R.color.app_text_muted)); textSize = 13f
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, ui.dp(4), 0, 0) })
         headerRow.addView(titleColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val closeButton = Button(activity).apply {
@@ -464,14 +497,21 @@ class ReaderTextSelectionController(
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12)); setBackgroundResource(R.drawable.bg_app_input)
         }
-        contentView.addView(editText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(260)).apply { setMargins(0, ui.dp(16), 0, 0) })
+        // Let the editor yield vertical space to the keyboard, keeping the actions reachable.
+        contentView.addView(editText, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(260), 1f,
+        ).apply { topMargin = ui.dp(16) })
 
-        val actionRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val actionRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isBaselineAligned = false
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val cancelButton = previewActionButton("取消", false)
         val copyButton = previewActionButton("复制全文", false)
         val shareButton = previewActionButton("分享", true)
         actionRow.addView(cancelButton, weightedPreviewButtonParams(0))
-        actionRow.addView(copyButton, weightedPreviewButtonParams(ui.dp(8)))
+        actionRow.addView(copyButton, weightedPreviewButtonParams(ui.dp(8)).apply { weight = 1.32f })
         actionRow.addView(shareButton, weightedPreviewButtonParams(ui.dp(8)))
         contentView.addView(actionRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, ui.dp(16), 0, 0) })
 
@@ -489,6 +529,7 @@ class ReaderTextSelectionController(
             if (editedText.trim().isEmpty()) { ui.showToast("没有可分享的文字"); return@setOnClickListener }
             dialog.dismiss(); shareSelectionSnapshot(snapshot.copy(text = editedText))
         }
+        val restoreNavigation = activity.prepareDialogBackGesture()
         dialog.show()
         val window = dialog.window
         window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); window?.setWindowAnimations(R.style.AppPopDialogAnimation)
@@ -496,7 +537,7 @@ class ReaderTextSelectionController(
         val dialogWidth = min(activity.resources.displayMetrics.widthPixels - ui.dp(32), ui.dp(620))
         window?.setLayout(max(ui.dp(280), dialogWidth), ViewGroup.LayoutParams.WRAP_CONTENT)
         val backRegistration = PredictiveDialogDismissController.install(dialog, window, TransitionMotionModeHelper.isFluidMode(runtime.settingsStore), null)
-        dialog.setOnDismissListener { backRegistration.unregister() }
+        dialog.setOnDismissListener { backRegistration.unregister(); restoreNavigation() }
         editText.post {
             editText.requestFocus()
             (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showSoftInput(editText, InputMethodManager.SHOW_IMPLICIT)
@@ -511,7 +552,9 @@ class ReaderTextSelectionController(
         contentView.addView(TextView(activity).apply { text = "正在整理上下文并生成分享图片…"; setTextColor(ui.themeColor(R.color.on_surface)); textSize = 14f },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = ui.dp(14) })
         return AlertDialog.Builder(activity).setView(contentView).setCancelable(false).create().apply {
-            setCanceledOnTouchOutside(false); show(); window?.setBackgroundDrawableResource(R.drawable.bg_app_dialog)
+            setCanceledOnTouchOutside(false)
+            show()
+            window?.setBackgroundDrawableResource(R.drawable.bg_app_dialog)
         }
     }
 
@@ -533,7 +576,11 @@ class ReaderTextSelectionController(
         val previewImage = ImageView(activity).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_CENTER; setImageBitmap(bitmap) }
         previewFrame.addView(previewImage, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         contentView.addView(previewFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, previewHeight).apply { setMargins(0, ui.dp(16), 0, 0) })
-        val actionRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val actionRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isBaselineAligned = false
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val saveButton = previewActionButton("保存到本地", false); val shareButton = previewActionButton("分享", true)
         actionRow.addView(saveButton, weightedPreviewButtonParams(0)); actionRow.addView(shareButton, weightedPreviewButtonParams(ui.dp(10)))
         contentView.addView(actionRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, ui.dp(16), 0, 0) })
@@ -543,16 +590,22 @@ class ReaderTextSelectionController(
         saveButton.setOnClickListener { saveShareCard(card) }
         shareButton.setOnClickListener { try { activity.startActivity(QuoteShareCard.createShareIntent(card)) } catch (error: Exception) { ui.showToast("分享失败: ${error.message}") } }
         closeButton.setOnClickListener { dialog.dismiss() }
+        val restoreNavigation = activity.prepareDialogBackGesture()
         dialog.show()
         val window = dialog.window
         window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); window?.setWindowAnimations(R.style.AppPopDialogAnimation)
         val backRegistration = PredictiveDialogDismissController.install(dialog, window, TransitionMotionModeHelper.isFluidMode(runtime.settingsStore), null)
-        dialog.setOnDismissListener { backRegistration.unregister(); previewImage.setImageDrawable(null); card.recyclePreview() }
+        dialog.setOnDismissListener {
+            backRegistration.unregister()
+            restoreNavigation()
+            previewImage.setImageDrawable(null)
+            card.recyclePreview()
+        }
     }
 
     private fun previewActionButton(text: String, primary: Boolean) = Button(activity).apply {
         this.text = text; isAllCaps = false; minHeight = ui.dp(52); minimumHeight = ui.dp(52); textSize = 15f; gravity = Gravity.CENTER
-        setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8)); setBackgroundResource(if (primary) R.drawable.bg_app_primary_button else R.drawable.bg_app_outline_button)
+        setPadding(ui.dp(5), ui.dp(8), ui.dp(5), ui.dp(8)); setBackgroundResource(if (primary) R.drawable.bg_app_primary_button else R.drawable.bg_app_outline_button)
         setTextColor(ThemeModeHelper.resolveColor(activity, if (primary) R.color.app_button_primary_text else R.color.app_button_outline_text))
     }
     private fun weightedPreviewButtonParams(marginStart: Int) = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(marginStart, 0, 0, 0) }

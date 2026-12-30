@@ -39,7 +39,7 @@ class ReaderOptionsDialogController(
     fun showReaderOptionsDialog() {
         val contentView = LayoutInflater.from(activity).inflate(R.layout.dialog_reader_options, null, false)
         val refs = OptionsDialogViews.bind(contentView)
-        dialogSupport.applyTocStyleFullscreenInsets(contentView, refs.contentContainer)
+        dialogSupport.applyTocStyleFullscreenInsets(contentView)
         refs.titleInput.setText(state.book?.title.orEmpty())
         refs.authorInput.setText(state.book?.author.orEmpty())
         refs.showTitleCheck.isChecked = runtime.settingsStore.isChapterTitleVisible
@@ -54,22 +54,22 @@ class ReaderOptionsDialogController(
         var sliderMode = runtime.settingsStore.readerSliderMode
         var simulationTurnMode = runtime.settingsStore.simulationDoublePageTurnMode
         val dialog = AlertDialog.Builder(activity).setView(contentView).create()
-        dialogSupport.addAlignedCloseButton(contentView, R.id.options_title, refs.contentContainer, dialog)
+        dialogSupport.bindHeader(contentView, "阅读选项", dialog)
         chrome.styleThemeButton(refs.sliderBookButton, sliderMode == "book")
         chrome.styleThemeButton(refs.sliderChapterButton, sliderMode == "chapter")
         applySimulationDoublePageTurnModeButtons(refs, simulationTurnMode)
         updateSimulationDoublePageTurnModeVisibility(refs)
 
-        val hudAdapter = dialogSupport.buildSpinnerAdapter(arrayOf(
+        val hudLabels = arrayOf(
             "无", "书名", "章节名", "书名 / 章节名", "现在时间", "系统电量", "本章页数进度", "全书进度", "页数及进度", "时间及电量",
-        ))
+        )
         val hudSpinners = arrayOf(refs.topLeftSpinner, refs.topCenterSpinner, refs.topRightSpinner,
             refs.bottomLeftSpinner, refs.bottomCenterSpinner, refs.bottomRightSpinner)
         val hudValues = arrayOf(runtime.settingsStore.hudTopLeft, runtime.settingsStore.hudTopCenter,
             runtime.settingsStore.hudTopRight, runtime.settingsStore.hudBottomLeft,
             runtime.settingsStore.hudBottomCenter, runtime.settingsStore.hudBottomRight)
         for (i in hudSpinners.indices) {
-            hudSpinners[i].adapter = hudAdapter
+            hudSpinners[i].adapter = dialogSupport.buildSpinnerAdapter(hudLabels)
             hudSpinners[i].setSelection(ReaderOptionCatalog.indexOf(ReaderOptionCatalog.HUD_KEYS, hudValues[i], 0), false)
         }
         refs.hudTopMarginSeek.progress = runtime.settingsStore.hudTopMarginDp
@@ -217,7 +217,6 @@ class ReaderOptionsDialogController(
     }
 
     private class OptionsDialogViews private constructor(root: View) {
-        val contentContainer: View = root.findViewById(R.id.options_content)
         val titleInput: EditText = root.findViewById(R.id.options_input_title)
         val authorInput: EditText = root.findViewById(R.id.options_input_author)
         val showTitleCheck: CheckBox = root.findViewById(R.id.options_check_show_title)

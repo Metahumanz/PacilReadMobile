@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -14,7 +13,6 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.ArrayAdapter
-import android.widget.FrameLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.view.WindowCompat
@@ -22,6 +20,7 @@ import com.metahumanz.pacilread.R
 import com.metahumanz.pacilread.reader.modern.ModernReaderActivity
 import com.metahumanz.pacilread.reader.modern.ReaderRuntime
 import com.metahumanz.pacilread.reader.modern.ReaderUiUtils
+import com.metahumanz.pacilread.theme.AppThemeStylist
 import com.metahumanz.pacilread.theme.ThemeModeHelper
 import com.metahumanz.pacilread.ui.GlassUiHelper
 import com.metahumanz.pacilread.ui.LaunchSourceTransition
@@ -60,12 +59,26 @@ class ReaderDialogSupport(
         nextDismissSource = source
     }
 
-    fun showStyledDialog(dialog: AlertDialog) {
+    fun showStyledDialog(dialog: AlertDialog, parentSheet: AlertDialog? = null, onClosed: () -> Unit = {}) {
+        val restoreNavigation = activity.prepareDialogBackGesture()
+        val sheet = parentSheet?.takeIf { it.isShowing }?.window
+        // Keep the inner window centred while a back gesture reveals system bars.
+        val showBars = sheet != null && Build.VERSION.SDK_INT >= 34 &&
+            TransitionMotionModeHelper.isFluidMode(runtime.settingsStore)
+        if (showBars) applySystemBarsVisibility(sheet, true)
         val window = showDialogWithAnimation(dialog, R.style.ReaderPopDialogAnimation)
+        window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         window?.setBackgroundDrawableResource(android.R.color.transparent)
         val registration = installPredictiveDismiss(dialog, window, consumeNextDismissSource())
-        dialog.setOnDismissListener { registration.unregister() }
-        GlassUiHelper.applyToHierarchy(activity, dialog.findViewById(android.R.id.content), runtime.settingsStore.glassOpacityPercent)
+        dialog.setOnDismissListener {
+            registration.unregister()
+            restoreNavigation()
+            if (showBars && parentSheet?.isShowing == true) applySystemBarsVisibility(sheet, false)
+            onClosed()
+        }
+        val content = dialog.findViewById<View>(android.R.id.content)
+        AppThemeStylist.applyToDialog(activity, content, forReader = true)
+        GlassUiHelper.applyToHierarchy(activity, content, runtime.settingsStore.glassOpacityPercent)
     }
 
     fun showFullscreenDialog(dialog: AlertDialog) {
@@ -76,11 +89,13 @@ class ReaderDialogSupport(
         }
         val registration = installPredictiveDismiss(dialog, window, consumeNextDismissSource())
         dialog.setOnDismissListener { registration.unregister() }
-        GlassUiHelper.applyToHierarchy(activity, dialog.findViewById(android.R.id.content), runtime.settingsStore.glassOpacityPercent)
+        val content = dialog.findViewById<View>(android.R.id.content)
+        AppThemeStylist.applyToDialog(activity, content, forReader = true)
+        GlassUiHelper.applyToHierarchy(activity, content, runtime.settingsStore.glassOpacityPercent)
     }
 
     @Suppress("DEPRECATION")
-    fun applyTocStyleFullscreenInsets(root: View?, contentContainer: View?) {
+    fun applyTocStyleFullscreenInsets(root: View?, contentContainer: View? = root) {
         if (root == null || contentContainer == null) return
         root.setOnApplyWindowInsetsListener { view, windowInsets ->
             val leftInset: Int
@@ -106,46 +121,9 @@ class ReaderDialogSupport(
         }
     }
 
-    fun addAlignedCloseButton(contentView: View?, titleViewId: Int, contentContainer: View?, dialog: AlertDialog?) {
-        if (contentView !is FrameLayout || contentContainer == null || dialog == null) return
-        val titleView = contentView.findViewById<View>(titleViewId) ?: return
-        val closeButton = TextView(activity).apply {
-            text = "×"
-            textSize = 20f
-            setTextColor(ui.themeColor(R.color.on_surface))
-            gravity = Gravity.CENTER
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-            contentDescription = "关闭"
-            setOnClickListener { dialog.dismiss() }
-        }
-        val size = ui.dp(48)
-        contentView.addView(closeButton, FrameLayout.LayoutParams(size, size).apply { gravity = Gravity.TOP or Gravity.START })
-        val position = Runnable { positionAlignedCloseButton(contentView, titleView, contentContainer, closeButton, size) }
-        contentView.post(position)
-        val listener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> position.run() }
-        contentView.addOnLayoutChangeListener(listener)
-        titleView.addOnLayoutChangeListener(listener)
-        contentContainer.addOnLayoutChangeListener(listener)
-    }
-
-    private fun positionAlignedCloseButton(root: FrameLayout, titleView: View, contentContainer: View, closeButton: View, size: Int) {
-        if (root.width <= 0 || titleView.width <= 0 || contentContainer.width <= 0) return
-        val rootLocation = IntArray(2)
-        val titleLocation = IntArray(2)
-        val containerLocation = IntArray(2)
-        root.getLocationOnScreen(rootLocation)
-        titleView.getLocationOnScreen(titleLocation)
-        contentContainer.getLocationOnScreen(containerLocation)
-        val titleCenterY = titleLocation[1] - rootLocation[1] + titleView.height / 2
-        val contentRight = containerLocation[0] - rootLocation[0] + contentContainer.width - contentContainer.paddingRight
-        val left = Math.max(0, contentRight - size)
-        val top = Math.max(0, titleCenterY - size / 2)
-        val params = closeButton.layoutParams as FrameLayout.LayoutParams
-        if (params.leftMargin != left || params.topMargin != top) {
-            params.leftMargin = left
-            params.topMargin = top
-            closeButton.layoutParams = params
-        }
+    fun bindHeader(content: View, title: String, dialog: AlertDialog) {
+        content.findViewById<TextView>(R.id.reader_dialog_title).text = title
+        content.findViewById<View>(R.id.reader_dialog_close).setOnClickListener { dialog.dismiss() }
     }
 
     fun showImmersiveFullscreenDialog(dialog: AlertDialog, restoreShowSystemBars: Boolean) {
@@ -157,7 +135,10 @@ class ReaderDialogSupport(
             configureEdgeToEdgeWindow(this)
             applySystemBarsVisibility(this, false)
         }
-        val registration = installPredictiveDismiss(dialog, window, consumeNextDismissSource())
+        val registration = installPredictiveDismiss(dialog, window, consumeNextDismissSource()) {
+            // A predictive pull reveals the bars even when the sheet is restored.
+            window?.let { applySystemBarsVisibility(it, false) }
+        }
         dialog.setOnDismissListener {
             registration.unregister()
             applySystemBarsVisibility(activity.window, restoreShowSystemBars)
@@ -179,8 +160,10 @@ class ReaderDialogSupport(
 
     private fun installPredictiveDismiss(
         dialog: AlertDialog, window: Window?, dismissSource: LaunchSourceTransition.Source?,
+        onGestureCancelled: (() -> Unit)? = null,
     ): PredictiveDialogDismissController.Registration = PredictiveDialogDismissController.install(
         dialog, window, TransitionMotionModeHelper.isFluidMode(runtime.settingsStore), dismissSource,
+        onGestureCancelled = onGestureCancelled,
     )
 
     @Suppress("DEPRECATION")
@@ -205,11 +188,19 @@ class ReaderDialogSupport(
         val decorView = window.decorView
         var flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         if (!isDarkReaderUi()) flags = flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        if (!showSystemBars) flags = flags or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        // Sticky immersive mode consumes the first edge swipe before Android can
+        // dispatch the dialog's predictive back callback.
+        val predictiveSheet = window !== activity.window && Build.VERSION.SDK_INT >= 34 &&
+            TransitionMotionModeHelper.isFluidMode(runtime.settingsStore)
+        if (!showSystemBars) {
+            flags = flags or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            if (!predictiveSheet) flags = flags or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        }
         decorView.systemUiVisibility = flags
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             decorView.windowInsetsController?.apply {
-                systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                systemBarsBehavior = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && predictiveSheet)
+                    WindowInsetsController.BEHAVIOR_DEFAULT else WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 val types = WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars()
                 if (showSystemBars) show(types) else hide(types)
             }

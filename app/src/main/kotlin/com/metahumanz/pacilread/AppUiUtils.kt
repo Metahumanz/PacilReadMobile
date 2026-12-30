@@ -6,7 +6,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.Toast
-import com.metahumanz.pacilread.theme.ThemeModeHelper
+import com.metahumanz.pacilread.theme.AppThemeStylist
 
 object AppUiUtils {
     @JvmStatic
@@ -27,13 +27,8 @@ object AppUiUtils {
     @JvmStatic
     fun styleSelectionButton(context: Context, button: Button?, selected: Boolean) {
         if (button == null) return
-        button.setBackgroundResource(if (selected) R.drawable.bg_app_primary_button else R.drawable.bg_app_outline_button)
-        button.setTextColor(
-            ThemeModeHelper.resolveColor(
-                context,
-                if (selected) R.color.app_button_primary_text else R.color.app_button_outline_text,
-            ),
-        )
+        val role = if (selected) AppThemeStylist.ROLE_PRIMARY_BUTTON else AppThemeStylist.ROLE_OUTLINE_BUTTON
+        AppThemeStylist.styleActionButton(context, button, role)
     }
 
     @JvmStatic

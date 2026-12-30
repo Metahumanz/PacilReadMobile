@@ -103,9 +103,14 @@ open class HsvColorPlaneView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        val action = event.actionMasked
-        if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_MOVE) return true
-        updateFromTouch(event.x, event.y)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                updateFromTouch(event.x, event.y)
+            }
+            MotionEvent.ACTION_MOVE -> updateFromTouch(event.x, event.y)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> parent?.requestDisallowInterceptTouchEvent(false)
+        }
         return true
     }
 

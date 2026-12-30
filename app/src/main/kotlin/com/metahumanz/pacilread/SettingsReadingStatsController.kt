@@ -1,7 +1,6 @@
 package com.metahumanz.pacilread
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.view.View
 import android.widget.Button
@@ -151,16 +150,16 @@ class SettingsReadingStatsController(
     }
 
     private fun showDisableDialog() {
-        AlertDialog.Builder(activity)
-            .setTitle("关闭阅读时长记录")
+        AppPrompt(activity, "关闭阅读时长记录")
             .setMessage("已有阅读统计数据。你可以只隐藏历史，或同时清空本地与云端统计。")
+            .setOnCancelListener { revertTrackingToggle(true) }
             .setNegativeButton("取消") { _, _ -> revertTrackingToggle(true) }
             .setNeutralButton("只隐藏") { _, _ ->
                 callback.saveSettings()
                 updateVisibility()
             }
             .setPositiveButton("清空历史") { _, _ -> clearHistory() }
-            .show()
+            .show(destructive = true, platformWhenPlain = true)
     }
 
     private fun clearHistory() {

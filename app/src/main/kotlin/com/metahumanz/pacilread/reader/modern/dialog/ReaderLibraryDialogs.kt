@@ -16,7 +16,6 @@ import android.widget.FrameLayout
 import android.widget.ListView
 import android.widget.TextView
 import com.metahumanz.pacilread.R
-import com.metahumanz.pacilread.model.ReplacementRuleRecord
 import com.metahumanz.pacilread.reader.modern.ModernReaderActivity
 import com.metahumanz.pacilread.reader.modern.ReaderRuntime
 import com.metahumanz.pacilread.reader.modern.ReaderSessionState
@@ -59,7 +58,7 @@ class ReaderLibraryDialogs(
         listView.adapter = adapter
         val dialog = AlertDialog.Builder(activity).setView(contentView).create()
         dialogSupport.applyTocStyleFullscreenInsets(contentView, contentContainer)
-        dialogSupport.addAlignedCloseButton(contentView, R.id.toc_title, contentContainer, dialog)
+        dialogSupport.bindHeader(contentView, "目录", dialog)
         attachListScrubber(
             listView,
             tocBody,
@@ -107,7 +106,6 @@ class ReaderLibraryDialogs(
         val adapter = dialogSupport.buildDialogListAdapter(ArrayList())
         listView.adapter = adapter
         val dialog = AlertDialog.Builder(activity).setView(contentView).create()
-        dialog.setOnDismissListener { searchGeneration++ }
         attachListScrubber(
             listView,
             searchBody,
@@ -211,7 +209,7 @@ class ReaderLibraryDialogs(
             queryInput.setText(safeInitialQuery)
             queryInput.setSelection(queryInput.text.length)
         }
-        dialogSupport.showStyledDialog(dialog)
+        dialogSupport.showStyledDialog(dialog) { searchGeneration++ }
         if (autoRun && safeInitialQuery.isNotEmpty()) resultCount.post(runSearch)
     }
 

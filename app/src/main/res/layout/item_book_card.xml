@@ -41,12 +41,12 @@
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom|end"
                 android:layout_margin="8dp"
-                android:background="@drawable/bg_app_outline_button_light"
+                android:background="@drawable/bg_app_outline_button"
                 android:paddingLeft="8dp"
                 android:paddingTop="5dp"
                 android:paddingRight="8dp"
                 android:paddingBottom="5dp"
-                android:textColor="?attr/themeColorAppBadgeText"
+                android:textColor="?attr/themeColorAppTextPrimary"
                 android:textSize="10sp" />
 
             <TextView
@@ -55,14 +55,14 @@
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|start"
                 android:layout_margin="8dp"
-                android:background="@drawable/bg_chip"
+                android:background="@drawable/bg_app_badge_latest"
                 android:paddingLeft="10dp"
                 android:paddingTop="5dp"
                 android:paddingRight="10dp"
                 android:paddingBottom="5dp"
                 android:text="置顶"
-                android:textColor="?attr/themeColorAppButtonPrimaryText"
-                android:textSize="10sp"
+                android:textColor="?attr/themeColorAppBadgeText"
+                android:textSize="11sp"
                 android:visibility="gone" />
         </FrameLayout>
 
@@ -84,6 +84,15 @@
             android:layout_marginTop="4dp"
             android:ellipsize="end"
             android:maxLines="1" />
+
+        <LinearLayout
+            android:id="@+id/layout_tags_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/text_current_chapter"

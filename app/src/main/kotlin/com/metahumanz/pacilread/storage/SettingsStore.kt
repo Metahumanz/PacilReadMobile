@@ -3,15 +3,32 @@ package com.metahumanz.pacilread.storage
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import com.metahumanz.pacilread.theme.AppThemeConfig
+import com.metahumanz.pacilread.theme.AppThemePresetRecord
+import com.metahumanz.pacilread.theme.ThemeBridgeSyncHelper
+import com.metahumanz.pacilread.theme.ThemeModeHelper
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
 
-open class SettingsStore(context: Context) {
-    private val preferences: SharedPreferences = context.applicationContext
+open class SettingsStore(context: Context) : ThemeBridgeSyncHelper.BridgeStore {
+    private val appContext = context.applicationContext
+    private val preferences: SharedPreferences = appContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    var showShelfTags: Boolean
+        get() = preferences.getBoolean("showShelfTags", true)
+        set(value) = edit { putBoolean("showShelfTags", value) }
+
+    var showShelfSeries: Boolean
+        get() = preferences.getBoolean("showShelfSeries", false)
+        set(value) = edit { putBoolean("showShelfSeries", value) }
+
+    var showShelfStatus: Boolean
+        get() = preferences.getBoolean("showShelfStatus", false)
+        set(value) = edit { putBoolean("showShelfStatus", value) }
 
     var isAutoOpenLastBook: Boolean
         get() = preferences.getBoolean(KEY_AUTO_OPEN, false)
@@ -132,7 +149,7 @@ open class SettingsStore(context: Context) {
         get() = preferences.getFloat(KEY_FONT_SIZE, 18f)
         set(value) = edit { putFloat(KEY_FONT_SIZE, clamp(value, 12f, 64f)) }
 
-    var readerFontFamily: String
+    override var readerFontFamily: String
         get() = normalizeReaderFontFamily(preferences.getString(KEY_FONT_FAMILY, "system_default"))
         set(value) = edit { putString(KEY_FONT_FAMILY, normalizeReaderFontFamily(value)) }
 
@@ -140,7 +157,7 @@ open class SettingsStore(context: Context) {
         get() = normalizeReaderFontWeight(preferences.getInt(KEY_FONT_WEIGHT, 400))
         set(value) = edit { putInt(KEY_FONT_WEIGHT, normalizeReaderFontWeight(value)) }
 
-    var readerTextColor: String
+    override var readerTextColor: String
         get() = normalizeReaderTextColor(preferences.getString(KEY_TEXT_COLOR, "theme_default"))
         set(value) = edit { putString(KEY_TEXT_COLOR, normalizeReaderTextColor(value)) }
 
@@ -170,7 +187,17 @@ open class SettingsStore(context: Context) {
 
     var readerUiThemeMode: String
         get() = normalizeReaderUiThemeMode(preferences.getString(KEY_READER_UI_THEME_MODE, "follow_app"))
-        set(value) = edit { putString(KEY_READER_UI_THEME_MODE, normalizeReaderUiThemeMode(value)) }
+        set(value) {
+            val mode = normalizeReaderUiThemeMode(value)
+            val saved = AppThemeConfig.fromJsonString(appThemeConfigJson)
+            // Editing the reader also updates the JSON that the live theme resolves.
+            edit {
+                putString(KEY_READER_UI_THEME_MODE, mode)
+                if (saved != null && saved.readerUiThemeMode != mode) {
+                    putString(KEY_APP_THEME_CONFIG_JSON, saved.copy(readerUiThemeMode = mode).toJsonString())
+                }
+            }
+        }
 
     var appLightStyleVariant: String
         get() = normalizeAppLightStyleVariant(preferences.getString(KEY_APP_LIGHT_STYLE_VARIANT, "yunbai"))
@@ -180,11 +207,11 @@ open class SettingsStore(context: Context) {
         get() = normalizeAppDarkStyleVariant(preferences.getString(KEY_APP_DARK_STYLE_VARIANT, "yemu"))
         set(value) = edit { putString(KEY_APP_DARK_STYLE_VARIANT, normalizeAppDarkStyleVariant(value)) }
 
-    var readerTheme: String
+    override var readerTheme: String
         get() = preferences.getString(KEY_THEME, "paper") ?: "paper"
         set(value) = edit { putString(KEY_THEME, value) }
 
-    var readerBackgroundPath: String
+    override var readerBackgroundPath: String
         get() = preferences.getString(KEY_BACKGROUND_PATH, "").orEmpty()
         set(value) = edit { putString(KEY_BACKGROUND_PATH, value) }
 
@@ -399,9 +426,75 @@ open class SettingsStore(context: Context) {
         get() = clamp(preferences.getInt(KEY_BACKGROUND_BLUR_PERCENT, 0), 0, 100)
         set(value) = edit { putInt(KEY_BACKGROUND_BLUR_PERCENT, clamp(value, 0, 100)) }
 
-    var customTextColor: String
+    override var customTextColor: String
         get() = preferences.getString(KEY_CUSTOM_TEXT_COLOR, "").orEmpty()
         set(value) = edit { putString(KEY_CUSTOM_TEXT_COLOR, value) }
+
+    var appThemeConfigJson: String
+        get() = preferences.getString(KEY_APP_THEME_CONFIG_JSON, "").orEmpty()
+        set(value) = edit { putString(KEY_APP_THEME_CONFIG_JSON, value) }
+
+    var appThemePresetsJson: String
+        get() = preferences.getString(KEY_APP_THEME_PRESETS_JSON, "").orEmpty()
+        set(value) = edit { putString(KEY_APP_THEME_PRESETS_JSON, value) }
+
+    override var readerSyncedBgColor: Int
+        get() = preferences.getInt(KEY_READER_SYNCED_BG_COLOR, 0xFFF4F6FA.toInt())
+        set(value) = edit { putInt(KEY_READER_SYNCED_BG_COLOR, value) }
+
+    override var readerSyncedPageColor: Int
+        get() = preferences.getInt(KEY_READER_SYNCED_PAGE_COLOR, 0xFFFFFFFF.toInt())
+        set(value) = edit { putInt(KEY_READER_SYNCED_PAGE_COLOR, value) }
+
+    override var readerSyncedTextColor: Int
+        get() = preferences.getInt(KEY_READER_SYNCED_TEXT_COLOR, 0xFF181D26.toInt())
+        set(value) = edit { putInt(KEY_READER_SYNCED_TEXT_COLOR, value) }
+
+    override var readerThemeUndoSnapshotJson: String
+        get() = preferences.getString(KEY_READER_THEME_UNDO_SNAPSHOT_JSON, "").orEmpty()
+        set(value) = edit { putString(KEY_READER_THEME_UNDO_SNAPSHOT_JSON, value) }
+
+    override var appThemeUndoSnapshotJson: String
+        get() = preferences.getString(KEY_APP_THEME_UNDO_SNAPSHOT_JSON, "").orEmpty()
+        set(value) = edit { putString(KEY_APP_THEME_UNDO_SNAPSHOT_JSON, value) }
+
+    override fun getAppThemeConfig(): AppThemeConfig = ThemeModeHelper.getAppThemeConfig(appContext)
+
+    override fun saveAppThemeConfig(config: AppThemeConfig) {
+        val safe = config.normalized()
+        edit {
+            putString(KEY_APP_THEME_CONFIG_JSON, safe.toJsonString())
+            // 同步回写旧键以保持与旧组件及云端快照的兼容性
+            putString(KEY_APP_THEME_MODE, safe.themeMode)
+            putString(KEY_READER_UI_THEME_MODE, safe.readerUiThemeMode)
+            putInt(KEY_GLASS_OPACITY_PERCENT, safe.glassOpacityPercent)
+            putString(KEY_HOME_BOTTOM_NAV_STYLE, safe.liquidGlassNavLabelMode)
+            if (safe.basePresetId == AppThemeConfig.PRESET_YAOBAI || safe.basePresetId == AppThemeConfig.PRESET_YUNBAI) {
+                putString(KEY_APP_LIGHT_STYLE_VARIANT, safe.basePresetId)
+            }
+            if (safe.basePresetId == AppThemeConfig.PRESET_JIYE || safe.basePresetId == AppThemeConfig.PRESET_YEMU) {
+                putString(KEY_APP_DARK_STYLE_VARIANT, safe.basePresetId)
+            }
+        }
+    }
+
+    fun getAppThemePresets(): List<AppThemePresetRecord> =
+        AppThemePresetRecord.listFromJsonString(appThemePresetsJson)
+
+    fun saveAppThemePresets(presets: List<AppThemePresetRecord>) {
+        appThemePresetsJson = AppThemePresetRecord.listToJsonString(presets)
+    }
+
+    fun addOrUpdateAppThemePreset(record: AppThemePresetRecord) {
+        val list = getAppThemePresets().toMutableList()
+        val index = list.indexOfFirst { it.id == record.id }
+        if (index >= 0) list[index] = record else list.add(0, record)
+        saveAppThemePresets(list)
+    }
+
+    fun deleteAppThemePreset(presetId: String) {
+        saveAppThemePresets(getAppThemePresets().filterNot { it.id == presetId })
+    }
 
     var chapterTitleAlignment: String
         get() = if (preferences.getString(KEY_CHAPTER_TITLE_ALIGNMENT, "left") == "center") "center" else "left"
@@ -623,6 +716,13 @@ open class SettingsStore(context: Context) {
         private const val KEY_HOME_FIXED_SIDEBAR_STYLE = "home_fixed_sidebar_style"
         private const val KEY_READER_ORIENTATION_MODE = "reader_orientation_mode"
         private const val KEY_TRANSITION_MOTION_MODE = "transition_motion_mode"
+        private const val KEY_APP_THEME_CONFIG_JSON = "app_theme_config_json"
+        private const val KEY_APP_THEME_PRESETS_JSON = "app_theme_presets_json"
+        private const val KEY_READER_SYNCED_BG_COLOR = "reader_synced_bg_color"
+        private const val KEY_READER_SYNCED_PAGE_COLOR = "reader_synced_page_color"
+        private const val KEY_READER_SYNCED_TEXT_COLOR = "reader_synced_text_color"
+        private const val KEY_READER_THEME_UNDO_SNAPSHOT_JSON = "reader_theme_undo_snapshot_json"
+        private const val KEY_APP_THEME_UNDO_SNAPSHOT_JSON = "app_theme_undo_snapshot_json"
 
         private val ANDROID_PRIVATE_SYNC_KEYS = setOf(
             KEY_AUTO_OPEN,
@@ -693,6 +793,11 @@ open class SettingsStore(context: Context) {
             KEY_HOME_FIXED_SIDEBAR_STYLE,
             KEY_READER_ORIENTATION_MODE,
             KEY_TRANSITION_MOTION_MODE,
+            KEY_APP_THEME_CONFIG_JSON,
+            KEY_APP_THEME_PRESETS_JSON,
+            KEY_READER_SYNCED_BG_COLOR,
+            KEY_READER_SYNCED_PAGE_COLOR,
+            KEY_READER_SYNCED_TEXT_COLOR,
         )
         private val FLOAT_SYNC_KEYS = setOf(KEY_FONT_SIZE, KEY_LINE_SPACING, KEY_TTS_RATE, KEY_LETTER_SPACING)
 
@@ -733,7 +838,10 @@ open class SettingsStore(context: Context) {
         }
 
         @JvmStatic
-        fun normalizeHomeBottomNavStyle(value: String?): String = if (value == "text") "text" else "icons"
+        fun normalizeHomeBottomNavStyle(value: String?): String = when (value) {
+            "text", "both" -> value
+            else -> "icons"
+        }
 
         @JvmStatic
         fun normalizeHomeNavigationMode(value: String?): String = when (value) {

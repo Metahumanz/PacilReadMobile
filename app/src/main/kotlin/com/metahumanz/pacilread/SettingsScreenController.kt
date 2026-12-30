@@ -1,7 +1,7 @@
 package com.metahumanz.pacilread
 
+import com.metahumanz.pacilread.ui.bindMenu
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
@@ -12,19 +12,16 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.core.widget.NestedScrollView
 import com.metahumanz.pacilread.importer.BookDuplicateDetector
 import com.metahumanz.pacilread.importer.BookImportService
-import com.metahumanz.pacilread.model.BookRecord
 import com.metahumanz.pacilread.model.ReplacementRuleRecord
 import com.metahumanz.pacilread.storage.JsonDatabase
 import com.metahumanz.pacilread.storage.SettingsStore
@@ -37,11 +34,11 @@ import com.metahumanz.pacilread.theme.ThemeModeHelper
 import com.metahumanz.pacilread.tts.MimoTtsClient
 import com.metahumanz.pacilread.tts.SystemTtsClient
 import com.metahumanz.pacilread.ui.TransitionMotionModeHelper
-import java.text.DateFormat
-import java.util.Date
-import java.util.Locale
+import com.metahumanz.pacilread.ui.GlassPanel
+import com.metahumanz.pacilread.ui.GlassPanelStyle
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 
 class SettingsScreenController(
@@ -54,6 +51,7 @@ class SettingsScreenController(
         fun onSettingsSaved()
         fun onLibraryDataRestored()
         fun onThemeChanged()
+        fun onThemeChanged(requiresRecreate: Boolean) = onThemeChanged()
     }
 
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -64,10 +62,12 @@ class SettingsScreenController(
     private val backupManager = WebDavBackupManager(activity, databaseHelper, settingsStore, webDavClient)
     private val readingStatsSyncManager = ReadingStatsSyncManager(activity, databaseHelper, settingsStore, webDavClient)
     private val importService = BookImportService(activity)
+    private val pendingImport = AtomicReference<BookImportService.PreparedImport?>(null)
     private val testMimoTtsClient = MimoTtsClient()
 
     private var homeNavigationSettingsController: SettingsHomeNavigationController? = null
     private var readingStatsController: SettingsReadingStatsController? = null
+    private var appearanceController: SettingsAppearanceController? = null
     private var testSystemTtsClient: SystemTtsClient? = null
 
     private val statusText: TextView = activity.findViewById(R.id.text_status)
@@ -93,20 +93,12 @@ class SettingsScreenController(
     private val passwordInput: EditText = activity.findViewById(R.id.input_webdav_password)
     private val bookshelfProgressPrefetchLimitInput: EditText = activity.findViewById(R.id.input_webdav_bookshelf_progress_prefetch_limit)
     private val mimoApiKeyInput: EditText = activity.findViewById(R.id.input_mimo_api_key)
-    private val appThemeSpinner: Spinner = activity.findViewById(R.id.spinner_app_theme_mode)
-    private val readerUiThemeSpinner: Spinner = activity.findViewById(R.id.spinner_reader_ui_theme_mode)
-    private val lightStyleYaobaiButton: Button? = activity.findViewById(R.id.button_light_style_yaobai)
-    private val lightStyleYunbaiButton: Button? = activity.findViewById(R.id.button_light_style_yunbai)
-    private val darkStyleYemuButton: Button? = activity.findViewById(R.id.button_dark_style_yemu)
-    private val darkStyleJiyeButton: Button? = activity.findViewById(R.id.button_dark_style_jiye)
     private val readerOrientationSystemButton: Button? = activity.findViewById(R.id.button_reader_orientation_system)
     private val readerOrientationPortraitButton: Button? = activity.findViewById(R.id.button_reader_orientation_portrait)
     private val readerOrientationLandscapeButton: Button? = activity.findViewById(R.id.button_reader_orientation_landscape)
     private val ttsEngineSpinner: Spinner? = activity.findViewById(R.id.spinner_tts_engine)
     private val volumeKeyUpActionSpinner: Spinner? = activity.findViewById(R.id.spinner_volume_key_up_action)
     private val volumeKeyDownActionSpinner: Spinner? = activity.findViewById(R.id.spinner_volume_key_down_action)
-    private val glassOpacitySeekBar: SeekBar = activity.findViewById(R.id.seek_glass_opacity)
-    private val glassOpacityText: TextView = activity.findViewById(R.id.text_glass_opacity)
     private val testButton: Button = activity.findViewById(R.id.button_test_webdav)
     private val ttsTestButton: Button? = activity.findViewById(R.id.button_test_tts)
     private val fullBackupButton: Button = activity.findViewById(R.id.button_full_backup)
@@ -135,22 +127,30 @@ class SettingsScreenController(
     private var ruleFilter = "all"
     private var bindingSettingsValues = false
     private var settingsBusy = false
-    private var selectedLightStyleVariant = ThemeModeHelper.LIGHT_STYLE_YUNBAI
-    private var selectedDarkStyleVariant = ThemeModeHelper.DARK_STYLE_YEMU
     private var selectedReaderOrientationMode = READER_ORIENTATION_SYSTEM
     private var selectedTransitionMotionMode = TransitionMotionModeHelper.MODE_FLUID
     private var hideBackupProgressRunnable: Runnable? = null
     private var checkingForUpdate = false
 
     init {
+        fun shelfOption(id: Int, enabled: Boolean, save: (Boolean) -> Unit) {
+            activity.findViewById<android.widget.CheckBox>(id).apply {
+                isChecked = enabled
+                setOnCheckedChangeListener { _, checked ->
+                    save(checked)
+                    host?.onSettingsSaved()
+                }
+            }
+        }
+        shelfOption(R.id.check_shelf_tags, settingsStore.showShelfTags) { settingsStore.showShelfTags = it }
+        shelfOption(R.id.check_shelf_series, settingsStore.showShelfSeries) { settingsStore.showShelfSeries = it }
+        shelfOption(R.id.check_shelf_status, settingsStore.showShelfStatus) { settingsStore.showShelfStatus = it }
         setupChangelogScrolling()
         setupSharedControllers()
         setupThemeSpinners()
-        setupStyleVariantButtons()
         setupReaderOrientationButtons()
         setupTransitionMotionButtons()
         bindCurrentValues()
-        setupGlassOpacityControl()
         setupAutoSaveListeners()
         setupWebDavSyncButtons()
         refreshBackupLabels()
@@ -172,12 +172,8 @@ class SettingsScreenController(
         passwordInput.setText(settingsStore.webDavPassword)
         bookshelfProgressPrefetchLimitInput.setText(settingsStore.webDavBookshelfProgressPrefetchLimit.toString())
         mimoApiKeyInput.setText(settingsStore.ttsMimoApiKey)
-        appThemeSpinner.setSelection(indexOf(APP_THEME_KEYS, settingsStore.appThemeMode, 0))
-        readerUiThemeSpinner.setSelection(indexOf(READER_THEME_KEYS, settingsStore.readerUiThemeMode, 0))
-        selectedLightStyleVariant = settingsStore.appLightStyleVariant
-        selectedDarkStyleVariant = settingsStore.appDarkStyleVariant
         selectedReaderOrientationMode = settingsStore.readerOrientationMode
-        updateStyleVariantButtons()
+        appearanceController?.bindValues()
         updateReaderOrientationButtons()
         selectedTransitionMotionMode = TransitionMotionModeHelper.resolveMode(settingsStore)
         updateTransitionMotionButtons()
@@ -185,8 +181,6 @@ class SettingsScreenController(
         ttsEngineSpinner?.setSelection(indexOf(TTS_ENGINE_KEYS, settingsStore.ttsEngine, 0))
         volumeKeyUpActionSpinner?.setSelection(indexOf(VOLUME_KEY_ACTION_KEYS, settingsStore.volumeKeyUpAction, 1))
         volumeKeyDownActionSpinner?.setSelection(indexOf(VOLUME_KEY_ACTION_KEYS, settingsStore.volumeKeyDownAction, 2))
-        glassOpacitySeekBar.progress = settingsStore.glassOpacityPercent - 20
-        updateGlassOpacityLabel(settingsStore.glassOpacityPercent)
         updateWebDavSyncButtons()
         readingStatsController?.bindValues()
         updateTtsSettingsVisibility()
@@ -199,8 +193,7 @@ class SettingsScreenController(
     }
 
     fun saveSettings() {
-        val previousAppBucket = ThemeModeHelper.getResolvedAppBucket(activity)
-        val previousAppStyleVariant = ThemeModeHelper.getResolvedAppStyleVariant(activity)
+        val previousSignature = ThemeModeHelper.getAppThemeSignature(activity)
         settingsStore.isAutoOpenLastBook = autoOpenCheck.isChecked
         settingsStore.isReaderMenuAutoHideEnabled = readerMenuAutoHideCheck.isChecked
         settingsStore.isBookshelfAddEntryVisible = bookshelfShowAddEntryCheck.isChecked
@@ -213,17 +206,12 @@ class SettingsScreenController(
         settingsStore.webDavBookshelfProgressPrefetchLimit = readBookshelfProgressPrefetchLimit()
         ttsEngineSpinner?.let { settingsStore.ttsEngine = TTS_ENGINE_KEYS[it.selectedItemPosition] }
         settingsStore.ttsMimoApiKey = mimoApiKeyInput.text.toString()
-        settingsStore.appThemeMode = APP_THEME_KEYS[appThemeSpinner.selectedItemPosition]
-        settingsStore.readerUiThemeMode = READER_THEME_KEYS[readerUiThemeSpinner.selectedItemPosition]
-        settingsStore.appLightStyleVariant = selectedLightStyleVariant
-        settingsStore.appDarkStyleVariant = selectedDarkStyleVariant
         settingsStore.readerOrientationMode = selectedReaderOrientationMode
         settingsStore.transitionMotionMode = if (TransitionMotionModeHelper.isFluidAvailable()) selectedTransitionMotionMode else TransitionMotionModeHelper.MODE_SIMPLE
         homeNavigationSettingsController?.saveValues()
         readingStatsController?.saveValues()
         volumeKeyUpActionSpinner?.let { settingsStore.volumeKeyUpAction = VOLUME_KEY_ACTION_KEYS[it.selectedItemPosition] }
         volumeKeyDownActionSpinner?.let { settingsStore.volumeKeyDownAction = VOLUME_KEY_ACTION_KEYS[it.selectedItemPosition] }
-        settingsStore.glassOpacityPercent = glassOpacitySeekBar.progress + 20
         settingsStore.isWebDavSyncBookshelfEnabled = webDavSyncBookshelfButton.isSelected
         settingsStore.isWebDavSyncFilesEnabled = webDavSyncFilesButton.isSelected
         settingsStore.isWebDavSyncUiSettingsEnabled = webDavSyncUiButton.isSelected
@@ -234,9 +222,8 @@ class SettingsScreenController(
         updateTtsSettingsVisibility()
         refreshStatusSummary()
         host?.onSettingsSaved()
-        val nextAppBucket = ThemeModeHelper.getResolvedAppBucket(activity)
-        val nextAppStyleVariant = ThemeModeHelper.getResolvedAppStyleVariant(activity)
-        if (previousAppBucket != nextAppBucket || previousAppStyleVariant != nextAppStyleVariant) host?.onThemeChanged()
+        val nextSignature = ThemeModeHelper.getAppThemeSignature(activity)
+        if (previousSignature != nextSignature) host?.onThemeChanged()
     }
 
     fun onResume() = refreshReadingStatsSummary(true)
@@ -247,6 +234,7 @@ class SettingsScreenController(
         testMimoTtsClient.cancel()
         testSystemTtsClient?.shutdown()
         executor.shutdownNow()
+        pendingImport.getAndSet(null)?.deleteLocalCopy()
     }
 
     fun onBookPicked(uri: Uri?): Boolean {
@@ -294,6 +282,13 @@ class SettingsScreenController(
                 override fun setBusy(busy: Boolean) = this@SettingsScreenController.setBusy(busy)
                 override fun setStatusText(text: String) { statusText.text = text }
                 override fun showToast(text: String) = this@SettingsScreenController.showToast(text)
+            },
+        )
+        appearanceController = SettingsAppearanceController(
+            activity = activity,
+            settingsStore = settingsStore,
+            onThemeChanged = { requiresRecreate ->
+                host?.onThemeChanged(requiresRecreate)
             },
         )
     }
@@ -361,8 +356,7 @@ class SettingsScreenController(
             setPadding(0, dp(4), 0, dp(4))
         }
         layout.addView(phaseText)
-        val dialog = AlertDialog.Builder(activity).setTitle("优化数据库存储").setCancelable(false).setView(layout).create()
-        dialog.show()
+        val dialog = AppPrompt(activity, "优化数据库存储").setCancelable(false).setView(layout).show()
         setBusy(true)
         setAllButtonsEnabled(false)
         executor.execute {
@@ -386,11 +380,8 @@ class SettingsScreenController(
     }
 
     private fun showOptimizationResultDialog(before: String, after: String) {
-        val resultDialog = AlertDialog.Builder(activity)
-            .setTitle("优化完成").setMessage("优化前：\n$before\n\n优化后：\n$after")
-            .setPositiveButton("知道了", null).create()
-        resultDialog.setOnShowListener { resultDialog.window?.setBackgroundDrawableResource(R.drawable.bg_app_dialog) }
-        resultDialog.show()
+        AppPrompt(activity, "优化完成").setMessage("优化前：\n$before\n\n优化后：\n$after")
+            .setPositiveButton("知道了", null).show()
     }
 
     private fun dp(value: Int) = (activity.resources.displayMetrics.density * value).roundToInt()
@@ -406,52 +397,20 @@ class SettingsScreenController(
     }
 
     private fun setupThemeSpinners() {
-        appThemeSpinner.adapter = ArrayAdapter(activity, R.layout.item_app_spinner_selected, arrayOf("跟随系统", "浅色", "深色")).apply {
-            setDropDownViewResource(R.layout.item_app_spinner_dropdown)
-        }
-        readerUiThemeSpinner.adapter = ArrayAdapter(activity, R.layout.item_app_spinner_selected, arrayOf("跟随应用", "跟随系统", "浅色", "深色")).apply {
-            setDropDownViewResource(R.layout.item_app_spinner_dropdown)
-        }
-        ttsEngineSpinner?.adapter = ArrayAdapter(activity, R.layout.item_app_spinner_selected, TTS_ENGINE_LABELS).apply {
-            setDropDownViewResource(R.layout.item_app_spinner_dropdown)
-        }
+        ttsEngineSpinner?.bindMenu(activity, TTS_ENGINE_LABELS)
         val autoSaveSpinnerListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = handleSettingsChanged()
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
-        appThemeSpinner.onItemSelectedListener = autoSaveSpinnerListener
-        readerUiThemeSpinner.onItemSelectedListener = autoSaveSpinnerListener
         ttsEngineSpinner?.onItemSelectedListener = autoSaveSpinnerListener
         volumeKeyUpActionSpinner?.let {
-            it.adapter = ArrayAdapter(activity, R.layout.item_app_spinner_selected, VOLUME_KEY_ACTION_LABELS).apply {
-                setDropDownViewResource(R.layout.item_app_spinner_dropdown)
-            }
+            it.bindMenu(activity, VOLUME_KEY_ACTION_LABELS)
             it.onItemSelectedListener = autoSaveSpinnerListener
         }
         volumeKeyDownActionSpinner?.let {
-            it.adapter = ArrayAdapter(activity, R.layout.item_app_spinner_selected, VOLUME_KEY_ACTION_LABELS).apply {
-                setDropDownViewResource(R.layout.item_app_spinner_dropdown)
-            }
+            it.bindMenu(activity, VOLUME_KEY_ACTION_LABELS)
             it.onItemSelectedListener = autoSaveSpinnerListener
         }
-    }
-
-    private fun setupGlassOpacityControl() {
-        glassOpacitySeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                updateGlassOpacityLabel(progress + 20)
-                if (fromUser) handleSettingsChanged()
-            }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-            override fun onStopTrackingTouch(seekBar: SeekBar?) = handleSettingsChanged()
-        })
-    }
-
-    private fun setupStyleVariantButtons() {
-        lightStyleYaobaiButton?.setOnClickListener { selectLightStyleVariant(ThemeModeHelper.LIGHT_STYLE_YAOBAI) }
-        lightStyleYunbaiButton?.setOnClickListener { selectLightStyleVariant(ThemeModeHelper.LIGHT_STYLE_YUNBAI) }
-        darkStyleYemuButton?.setOnClickListener { selectDarkStyleVariant(ThemeModeHelper.DARK_STYLE_YEMU) }
-        darkStyleJiyeButton?.setOnClickListener { selectDarkStyleVariant(ThemeModeHelper.DARK_STYLE_JIYE) }
     }
 
     private fun setupReaderOrientationButtons() {
@@ -552,46 +511,66 @@ class SettingsScreenController(
         setBusy(true)
         statusText.text = "正在检查书籍..."
         executor.execute {
+            var ownedCopy: BookImportService.PreparedImport? = null
             try {
-                val prepared = importService.prepareFromUri(uri)
                 val existing = ArrayList<BookDuplicateDetector.Candidate>()
                 for (book in databaseHelper.backfillMissingContentHashes()) {
                     existing.add(BookDuplicateDetector.Candidate("existing-${book.id}", book.title, book.author, book.contentSha256))
                 }
+                val prepared = importService.prepareFromUri(uri)
+                ownedCopy = prepared
+                // The controller owns this copy until the import worker claims it.
+                if (!pendingImport.compareAndSet(null, prepared)) {
+                    prepared.deleteLocalCopy()
+                    return@execute
+                }
                 val incoming = listOf(BookDuplicateDetector.Candidate("incoming", prepared.title, prepared.author, prepared.contentSha256))
                 val duplicate = BookDuplicateDetector.detect(existing, incoming).isNotEmpty()
                 activity.runOnUiThread {
+                    if (executor.isShutdown || activity.isFinishing || activity.isDestroyed) {
+                        discardPendingImport(prepared)
+                        return@runOnUiThread
+                    }
                     if (duplicate) {
-                        AlertDialog.Builder(activity)
-                            .setTitle("发现重复书籍")
+                        AppPrompt(activity, "发现重复书籍")
                             .setMessage("《${prepared.title}》与书架中的书籍内容或书名作者重复。")
                             .setNegativeButton("跳过重复") { _, _ ->
-                                prepared.deleteLocalCopy(); setBusy(false); statusText.text = "已跳过重复书籍"
+                                discardPendingImport(prepared); setBusy(false); statusText.text = "已跳过重复书籍"
                             }
                             .setPositiveButton("仍然导入") { _, _ -> continueSettingsImport(prepared) }
-                            .setOnCancelListener { prepared.deleteLocalCopy(); setBusy(false) }
+                            .setOnCancelListener { discardPendingImport(prepared); setBusy(false) }
                             .show()
                     } else continueSettingsImport(prepared)
                 }
             } catch (error: Exception) {
+                ownedCopy?.let(::discardPendingImport)
                 activity.runOnUiThread {
+                    if (executor.isShutdown) return@runOnUiThread
                     setBusy(false); statusText.text = "导入失败: ${error.message}"; showToast("导入失败")
                 }
             }
         }
     }
 
+    private fun discardPendingImport(prepared: BookImportService.PreparedImport) {
+        if (pendingImport.compareAndSet(prepared, null)) prepared.deleteLocalCopy()
+    }
+
     private fun continueSettingsImport(prepared: BookImportService.PreparedImport) {
+        if (executor.isShutdown) return
         statusText.text = "正在导入书籍..."
         executor.execute {
+            if (!pendingImport.compareAndSet(prepared, null)) return@execute
             try {
                 val bookId = databaseHelper.insertImportedBook(importService.parsePrepared(prepared, false))
                 activity.runOnUiThread {
+                    if (executor.isShutdown || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                     setBusy(false); statusText.text = "书籍已导入"; showToast("导入成功"); host?.openReader(bookId)
                 }
             } catch (error: Exception) {
                 prepared.deleteLocalCopy()
                 activity.runOnUiThread {
+                    if (executor.isShutdown) return@runOnUiThread
                     setBusy(false); statusText.text = "导入失败: ${error.message}"; showToast("导入失败")
                 }
             }
@@ -639,7 +618,7 @@ class SettingsScreenController(
     }
 
     private fun confirmRestore(message: String, action: BackgroundAction, refreshLibraryOnSuccess: Boolean) {
-        AlertDialog.Builder(activity).setTitle("确认恢复").setMessage(message).setNegativeButton("取消", null)
+        AppPrompt(activity, "确认恢复").setMessage(message).setNegativeButton("取消", null)
             .setPositiveButton("继续") { _, _ -> runWebDavAction("正在恢复数据...", action, refreshLibraryOnSuccess) }.show()
     }
 
@@ -666,7 +645,7 @@ class SettingsScreenController(
             message.append('\n').append(item.entityType).append(" · ").append(item.title).append('\n').append(item.summary)
             shown++
         }
-        AlertDialog.Builder(activity).setTitle("WebDAV 差异预览").setMessage(message.toString())
+        AppPrompt(activity, "WebDAV 差异预览").setMessage(message.toString())
             .setNegativeButton("保留本地") { _, _ ->
                 runWebDavAction("正在保留本地数据...", { backupManager.applySyncResolution(preview, WebDavBackupManager.RESOLUTION_LOCAL, it) }, true)
             }
@@ -707,10 +686,17 @@ class SettingsScreenController(
         }
     }
 
+    private fun revealBackupOverlay() {
+        val panel = backupProgressLayout ?: return
+        if (panel.visibility == View.VISIBLE) return
+        GlassPanel.install(activity, panel, ThemeModeHelper.resolveAppTokens(activity), GlassPanelStyle.CHROME)
+        panel.visibility = View.VISIBLE
+    }
+
     private fun showBackupProgress(message: String) {
         hideBackupProgressRunnable?.let(mainHandler::removeCallbacks)
         hideBackupProgressRunnable = null
-        backupProgressLayout?.visibility = View.VISIBLE
+        revealBackupOverlay()
         backupProgressText?.text = message
         backupProgressBar?.visibility = View.VISIBLE
         if (!PROGRESS_FRACTION_PATTERN.containsMatchIn(message)) {
@@ -723,7 +709,7 @@ class SettingsScreenController(
             backupProgressBar?.isIndeterminate = true
             return
         }
-        backupProgressLayout?.visibility = View.VISIBLE
+        revealBackupOverlay()
         backupProgressBar?.visibility = View.VISIBLE
         backupProgressBar?.isIndeterminate = false
         backupProgressBar?.max = total
@@ -731,13 +717,14 @@ class SettingsScreenController(
     }
 
     private fun finishBackupProgress(message: String, failed: Boolean) {
-        backupProgressLayout?.visibility = View.VISIBLE
+        revealBackupOverlay()
         backupProgressText?.text = message
         backupProgressBar?.isIndeterminate = false
         backupProgressBar?.visibility = View.GONE
         hideBackupProgressRunnable?.let(mainHandler::removeCallbacks)
         hideBackupProgressRunnable = Runnable {
             backupProgressLayout?.visibility = View.GONE
+            backupProgressLayout?.let(GlassPanel::remove)
             hideBackupProgressRunnable = null
         }.also { mainHandler.postDelayed(it, if (failed) 6000L else 4000L) }
     }
@@ -813,8 +800,7 @@ class SettingsScreenController(
     }
 
     private fun showUpdateAvailableDialog(release: GitHubRelease) {
-        AlertDialog.Builder(activity)
-            .setTitle("发现新版本")
+        AppPrompt(activity, "发现新版本")
             .setMessage("当前版本：v${BuildConfig.VERSION_NAME}\n最新版本：${release.tagName}\n\n是否前往 GitHub 发布页下载？")
             .setNegativeButton("稍后", null)
             .setPositiveButton("前往下载") { _, _ -> openReleasePage(release.releasePageUrl) }
@@ -822,8 +808,7 @@ class SettingsScreenController(
     }
 
     private fun showUncomparableReleaseDialog(release: GitHubRelease) {
-        AlertDialog.Builder(activity)
-            .setTitle("发现新发布")
+        AppPrompt(activity, "发现新发布")
             .setMessage("检测到 ${release.tagName}，但无法与当前版本自动比较。是否前往 GitHub 发布页查看？")
             .setNegativeButton("关闭", null)
             .setPositiveButton("查看发布") { _, _ -> openReleasePage(release.releasePageUrl) }
@@ -866,9 +851,6 @@ class SettingsScreenController(
     }
 
     private fun restoreTtsTestButton() { ttsTestButton?.text = "测试朗读" }
-    private fun updateGlassOpacityLabel(opacityPercent: Int) {
-        glassOpacityText.text = String.format(Locale.SIMPLIFIED_CHINESE, "阅读菜单与弹窗当前不透明度 %d%%", opacityPercent)
-    }
 
     private fun toggleWebDavSyncButton(button: Button) {
         button.isSelected = !button.isSelected
@@ -885,30 +867,11 @@ class SettingsScreenController(
         AppUiUtils.styleToggleButton(activity, webDavSyncReadingStatsButton, settingsStore.isWebDavSyncReadingStatsEnabled)
     }
 
-    private fun selectLightStyleVariant(styleVariant: String) {
-        if (styleVariant == selectedLightStyleVariant) return
-        selectedLightStyleVariant = SettingsStore.normalizeAppLightStyleVariant(styleVariant)
-        updateStyleVariantButtons(); handleSettingsChanged()
-    }
-
-    private fun selectDarkStyleVariant(styleVariant: String) {
-        if (styleVariant == selectedDarkStyleVariant) return
-        selectedDarkStyleVariant = SettingsStore.normalizeAppDarkStyleVariant(styleVariant)
-        updateStyleVariantButtons(); handleSettingsChanged()
-    }
-
     private fun selectReaderOrientationMode(mode: String) {
         val normalized = SettingsStore.normalizeReaderOrientationMode(mode)
         if (normalized == selectedReaderOrientationMode) return
         selectedReaderOrientationMode = normalized
         updateReaderOrientationButtons(); handleSettingsChanged()
-    }
-
-    private fun updateStyleVariantButtons() {
-        AppUiUtils.styleToggleButton(activity, lightStyleYaobaiButton, selectedLightStyleVariant == ThemeModeHelper.LIGHT_STYLE_YAOBAI)
-        AppUiUtils.styleToggleButton(activity, lightStyleYunbaiButton, selectedLightStyleVariant == ThemeModeHelper.LIGHT_STYLE_YUNBAI)
-        AppUiUtils.styleToggleButton(activity, darkStyleYemuButton, selectedDarkStyleVariant == ThemeModeHelper.DARK_STYLE_YEMU)
-        AppUiUtils.styleToggleButton(activity, darkStyleJiyeButton, selectedDarkStyleVariant == ThemeModeHelper.DARK_STYLE_JIYE)
     }
 
     private fun updateReaderOrientationButtons() {
@@ -1021,10 +984,10 @@ class SettingsScreenController(
     private fun confirmDeleteRule(rule: ReplacementRuleRecord) {
         val sourcePattern = rule.pattern!!
         val pattern = if (sourcePattern.length > 30) sourcePattern.substring(0, 30) + "..." else sourcePattern
-        AlertDialog.Builder(activity).setTitle("删除替换规则").setMessage("确定要删除规则 \"$pattern\" 吗？")
+        AppPrompt(activity, "删除替换规则").setMessage("确定要删除规则 \"$pattern\" 吗？")
             .setNegativeButton("取消", null)
             .setPositiveButton("删除") { _, _ -> databaseHelper.deleteReplacementRule(rule.id); refreshRulesList() }
-            .show()
+            .show(destructive = true)
     }
 
     private fun interface BackgroundAction {

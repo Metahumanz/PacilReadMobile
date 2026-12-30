@@ -11,6 +11,8 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:baselineAligned="false"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:orientation="horizontal">
 
         <LinearLayout
@@ -20,18 +22,17 @@
             android:orientation="vertical"
             android:visibility="gone" />
 
-        <LinearLayout
+        <FrameLayout
             android:id="@+id/content_shell"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
-            android:orientation="vertical">
+            android:clipChildren="false">
 
             <FrameLayout
                 android:id="@+id/page_container"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
+                android:layout_height="match_parent"
                 android:clipChildren="false">
 
                 <include layout="@layout/include_home_bookshelf_section" />
@@ -44,7 +45,7 @@
             </FrameLayout>
 
             <include layout="@layout/include_home_bottom_navigation" />
-        </LinearLayout>
+        </FrameLayout>
     </LinearLayout>
 
     <View
@@ -68,33 +69,77 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="?attr/themeColorAppScrim"
+        android:clickable="true"
         android:gravity="center"
         android:orientation="vertical"
         android:visibility="gone">
 
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginStart="32dp"
+            android:layout_marginEnd="32dp"
             android:background="@drawable/bg_app_card"
             android:elevation="8dp"
             android:gravity="center"
             android:orientation="vertical"
-            android:paddingStart="28dp"
-            android:paddingTop="24dp"
-            android:paddingEnd="28dp"
-            android:paddingBottom="24dp">
+            android:paddingStart="24dp"
+            android:paddingTop="22dp"
+            android:paddingEnd="24dp"
+            android:paddingBottom="20dp">
 
             <ProgressBar
+                android:id="@+id/progress_loading_spinner"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content" />
 
             <TextView
                 android:id="@+id/text_loading"
-                style="@style/AppChromeBody"
+                style="@style/AppChromeBodyStrong"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
+                android:gravity="center"
                 android:text="处理中..." />
+
+            <ProgressBar
+                android:id="@+id/progress_loading_bar"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:max="100"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/text_loading_detail"
+                style="@style/AppChromeCaption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:ellipsize="middle"
+                android:gravity="center"
+                android:maxLines="2"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/button_loading_cancel"
+                style="@style/AppChromeCompactToggleButton"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_app_outline_button"
+                android:minWidth="88dp"
+                android:minHeight="0dp"
+                android:paddingStart="18dp"
+                android:paddingTop="0dp"
+                android:paddingEnd="18dp"
+                android:paddingBottom="0dp"
+                android:text="取消"
+                android:textAllCaps="false"
+                android:textColor="?attr/themeColorAppButtonOutlineText"
+                android:textSize="12.5sp"
+                android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 
@@ -105,5 +150,5 @@
         android:layout_gravity="bottom"
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
-        android:layout_marginBottom="74dp" />
+        android:layout_marginBottom="88dp" />
 </FrameLayout>

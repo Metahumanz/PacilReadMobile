@@ -1,15 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/options_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:orientation="vertical"
     android:background="@drawable/bg_toc_fullscreen">
+
+    <include layout="@layout/include_reader_dialog_header" />
 
     <ScrollView
         android:id="@+id/options_scroll"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:clipToPadding="false"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:requiresFadingEdge="vertical"
+        android:fadingEdgeLength="12dp"
         android:fillViewport="true"
         android:overScrollMode="never"
         android:scrollbars="none">
@@ -18,20 +23,7 @@
         android:id="@+id/options_content"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingLeft="20dp"
-        android:paddingTop="18dp"
-        android:paddingRight="16dp"
-        android:paddingBottom="16dp">
-
-        <TextView
-            android:id="@+id/options_title"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="阅读选项"
-            android:textColor="?attr/themeColorOnSurface"
-            android:textSize="24sp"
-            android:textStyle="bold" />
+        android:orientation="vertical">
 
         <TextView
             android:layout_width="wrap_content"
@@ -202,6 +194,7 @@
         </LinearLayout>
 
         <CheckBox
+            android:buttonTint="@color/reader_checkbox_tint"
             android:id="@+id/options_check_show_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -210,6 +203,7 @@
             android:textColor="?attr/themeColorOnSurface" />
 
         <CheckBox
+            android:buttonTint="@color/reader_checkbox_tint"
             android:id="@+id/options_check_persistent_actions"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -420,4 +414,4 @@
     </LinearLayout>
 
     </ScrollView>
-</FrameLayout>
+</LinearLayout>

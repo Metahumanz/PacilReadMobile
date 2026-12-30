@@ -1,23 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <TextView
-        style="@style/AppChromeSectionLabel"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
-        android:layout_marginBottom="10dp"
-        android:text="云端同步 (WebDAV)" />
-
-    <LinearLayout
+    <com.metahumanz.pacilread.ui.SettingsSection
+        android:id="@+id/settings_group_webdav"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="20dp"
-        android:background="@drawable/bg_app_card"
-        android:elevation="2dp"
-        android:orientation="vertical"
-        android:padding="18dp">
-
+        android:text="WebDAV"
+        android:hint="服务器、账户与同步选项">
         <CheckBox
             android:id="@+id/check_webdav_enabled"
             style="@style/AppChromeCheckBox"
@@ -271,5 +260,5 @@
                 android:textAlignment="center"
                 android:textColor="?attr/themeColorAppPrimary" />
         </LinearLayout>
-    </LinearLayout>
+    </com.metahumanz.pacilread.ui.SettingsSection>
 </merge>

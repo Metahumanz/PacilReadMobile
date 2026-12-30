@@ -7,50 +7,7 @@
     android:background="?attr/themeColorAppBackground"
     android:theme="@style/AppChromeSurfaceTheme">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
-
-        <RelativeLayout
-            android:layout_width="match_parent"
-            android:layout_height="64dp"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp">
-
-            <ImageButton
-                android:id="@+id/button_back"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_centerVertical="true"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="返回"
-                android:padding="12dp"
-                android:src="@drawable/ic_arrow_back"
-                app:tint="?attr/themeColorAppTextPrimary" />
-
-            <TextView
-                style="@style/AppChromeBarTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_centerVertical="true"
-                android:layout_marginStart="12dp"
-                android:layout_toEndOf="@id/button_back"
-                android:text="偏好设置" />
-        </RelativeLayout>
-
-        <ScrollView
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:overScrollMode="never"
-            android:padding="18dp"
-            android:scrollbarStyle="outsideOverlay"
-            android:scrollbars="none">
-
-            <include layout="@layout/include_settings_content" />
-        </ScrollView>
-    </LinearLayout>
+    <include layout="@layout/include_settings_content" />
 
     <include
         layout="@layout/include_backup_progress_overlay"

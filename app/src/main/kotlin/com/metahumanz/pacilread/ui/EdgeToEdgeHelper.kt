@@ -11,6 +11,7 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import com.metahumanz.pacilread.theme.ThemeModeHelper
+import com.metahumanz.pacilread.theme.ThemedActivity
 
 object EdgeToEdgeHelper {
     @JvmStatic
@@ -39,10 +40,23 @@ object EdgeToEdgeHelper {
         var flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
             View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-        if (activity != null && !ThemeModeHelper.isDark(activity.resources)) {
+        // AppCompat may report the system configuration when the user has forced
+        // a different application palette. Match the actual background.
+        val light = when (activity) {
+            is ThemedActivity -> !ThemeModeHelper.resolveAppTokens(activity).isDark
+            null -> false
+            else -> !ThemeModeHelper.isDark(activity.resources)
+        }
+        if (light) {
             flags = flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         }
         window.decorView.systemUiVisibility = flags
+        if (activity is ThemedActivity) {
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = light
+                isAppearanceLightNavigationBars = light
+            }
+        }
     }
 
     @JvmStatic

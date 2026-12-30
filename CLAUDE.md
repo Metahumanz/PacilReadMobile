@@ -41,7 +41,7 @@ Build outputs: `app/build/outputs/apk/debug/app-debug.apk`, `app/build/outputs/a
 
 ## Architecture
 
-Single-module pure Java Android app (`com.metahumanz.pacilread`). No Kotlin, no Jetpack Compose, no Room. Dependencies are intentionally small: AndroidX Activity/DocumentFile, Material Design, PDFBox-Android, and OkHttp.
+Single-module Kotlin + Android View app (`com.metahumanz.pacilread`). No Jetpack Compose, no Room. Dependencies are intentionally small: AndroidX Activity/DocumentFile, Material Design, PDFBox-Android, and OkHttp.
 
 ### Activity hierarchy
 
@@ -57,8 +57,9 @@ Single-module pure Java Android app (`com.metahumanz.pacilread`). No Kotlin, no 
 - **reader** — `ReaderPaginator`/`PageSlice` (StaticLayout pagination), `JustifiedPageTextView` (full-justify rendering), `SimulationPageTurnView` (Bezier curl animation), `ReplacementEngine` (regex/text replacement rules), persistent per-book full-text search indexes, quote share-card rendering
 - **sync** — `WebDavClient` (OkHttp-backed PROPFIND/MKCOL/PUT/GET/HEAD, Basic Auth) and `WebDavBackupManager` (JSON full/incremental backup/restore with selective scope)
 - **tts** — `TtsPlaybackService` (foreground media playback, notification controls, sleep timer, sentence prefetch), `MimoTtsClient` (Xiaomi MiMo cloud TTS API, SSE streaming, PCM16 AudioTrack playback)
-- **theme** — `ThemedActivity`/`ThemedReaderActivity`/`ThemeModeHelper` (app theme + separate reader UI theme, follow_app/system/light/dark modes)
-- **ui** — `GlassUiHelper` (configurable glass-morphism opacity), `AppDrawerController` (custom drawer with gesture/fling/scrim)
+- **theme** — `ThemedActivity`/`ThemedReaderActivity`/`ThemeModeHelper` (app theme + separate reader UI theme, follow_app/system/light/dark modes), `AppThemeConfig`/`AppThemeTokens`/`DynamicPaletteEngine` (HCT dynamic palettes + classic preset lock + pure black ladder), `AppThemeStylist` (runtime surface/radius/typography application), `ThemeBridgeSyncHelper` (app⇄reader sync with undo snapshots), `AppThemePresetRecord` (JSON preset persistence/import/export)
+- **ui** — `GlassUiHelper` (configurable glass-morphism opacity), `LiquidGlassNavBarView` (floating liquid-glass / solid docked navigation bar synchronized with `HomePagerController`), `LiquidGlassAgslShader` (API 33+ AGSL `RuntimeShader` with refraction/haze/rim/dispersion), `DampedSpring` (analytic damped harmonic oscillator physics), `PacilMiniScreenView` (interactive miniature theme preview), `AppDrawerController` (custom drawer with gesture/fling/scrim)
+- **bookshelf & settings controllers** — `BookshelfFolderImportController` (cancellable recursive folder import, compact confirm dialog, on-demand fullscreen checklist), `BookshelfTagFilterHelper` (horizontal tag strip styling helper + lightweight multi-choice all-tags dialog), `SettingsAppearanceController` (in-card appearance configuration and collapsible advanced tweaks)
 - **model** — Simple data classes: BookRecord, ChapterRecord, ImportedBook, ReaderThemeRecord, ReplacementRuleRecord
 
 ### Database

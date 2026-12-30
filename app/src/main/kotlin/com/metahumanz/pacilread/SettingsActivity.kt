@@ -3,6 +3,9 @@ package com.metahumanz.pacilread
 import android.content.Intent
 import android.os.Bundle
 import android.widget.ImageButton
+import androidx.activity.addCallback
+import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedCallback
 import com.metahumanz.pacilread.storage.SettingsStore
 import com.metahumanz.pacilread.theme.ThemedActivity
 import com.metahumanz.pacilread.ui.ActivityTransitionCompat
@@ -10,6 +13,7 @@ import com.metahumanz.pacilread.ui.PredictiveBackScaleController
 import com.metahumanz.pacilread.ui.TransitionMotionModeHelper
 
 open class SettingsActivity : ThemedActivity() {
+    private val pages get() = findViewById<com.metahumanz.pacilread.ui.SettingsPages>(R.id.settings_pages)
     private var settingsController: SettingsScreenController? = null
     private var homeBottomNavigationTransition = false
 
@@ -35,24 +39,46 @@ open class SettingsActivity : ThemedActivity() {
             override fun onSettingsSaved() = Unit
             override fun onLibraryDataRestored() = Unit
             override fun onThemeChanged() = recreate()
+            override fun onThemeChanged(requiresRecreate: Boolean) {
+                if (requiresRecreate) {
+                    recreate()
+                } else {
+                    com.metahumanz.pacilread.theme.ThemeModeHelper.invalidateCache()
+                    applyDynamicThemeToWindow()
+                    settingsController?.bindCurrentValues()
+                }
+            }
         })
 
-        findViewById<ImageButton?>(R.id.button_back)?.setOnClickListener {
+        findViewById<ImageButton>(R.id.button_back).apply { visibility = android.view.View.VISIBLE }.setOnClickListener {
             onBackPressedDispatcher.onBackPressed()
         }
         installPredictiveBack()
+        val detailBack = object : OnBackPressedCallback(pages.canGoBack()) {
+            override fun handleOnBackStarted(backEvent: BackEventCompat) = pages.beginPreview()
+            override fun handleOnBackProgressed(backEvent: BackEventCompat) = pages.previewBack(backEvent.progress)
+            override fun handleOnBackCancelled() = pages.resetPreview()
+            override fun handleOnBackPressed() { pages.goBack() }
+        }
+        onBackPressedDispatcher.addCallback(this, detailBack)
+        pages.onDepthChanged = { detailBack.isEnabled = it }
     }
 
     private fun installPredictiveBack() {
-        if (!TransitionMotionModeHelper.isFluidMode(SettingsStore(this))) return
+        if (!TransitionMotionModeHelper.isFluidMode(SettingsStore(this))) {
+            onBackPressedDispatcher.addCallback(this) {
+                if (!pages.goBack()) finishWithSettingsTransition()
+            }
+            return
+        }
         val root = findViewById<android.view.View?>(R.id.settings_root) ?: return
         PredictiveBackScaleController.install(
             this,
             root,
             PredictiveBackScaleController.Profile.standard(),
             object : PredictiveBackScaleController.Delegate {
-                override fun shouldAnimateBack(): Boolean = true
-                override fun consumeBack(): Boolean = false
+                override fun shouldAnimateBack(): Boolean = !pages.canGoBack()
+                override fun consumeBack(): Boolean = pages.goBack()
                 override fun commitBack() = finishWithSettingsTransition()
             },
         )
@@ -60,6 +86,7 @@ open class SettingsActivity : ThemedActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (pages.goBack()) return
         if (!TransitionMotionModeHelper.isFluidMode(SettingsStore(this))) {
             finishWithSettingsTransition()
             return

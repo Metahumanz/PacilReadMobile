@@ -45,6 +45,8 @@ class JsonDatabase private constructor(context: Context) {
     private val dirtyScheduleLock = Object()
     private val writeExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
     private val dirtyFiles: MutableSet<String> = HashSet()
+    private var catalogReadIncomplete = false
+    private var catalogBackupUsed = false
     private var pendingDirtyFlush: ScheduledFuture<*>? = null
 
     private var bookCache: MutableList<BookRecord> = ArrayList()
@@ -109,8 +111,18 @@ class JsonDatabase private constructor(context: Context) {
     private fun loadAll() {
         lock.writeLock().lock()
         try {
+            BookCatalogFiles(dataDir).recoverAtStartup()
+            catalogReadIncomplete = false
+            catalogBackupUsed = false
             bookCache = loadList(FILE_BOOKS, BookRecord::fromJson)
             chapterCache = loadList(FILE_CHAPTERS, ChapterRecord::fromJson)
+            val missingIndex = !File(dataDir, FILE_BOOKS).isFile || !File(dataDir, FILE_CHAPTERS).isFile
+            if ((catalogBackupUsed || missingIndex) && !BookCatalogFiles.recoveryMatches(bookCache, chapterCache)) {
+                catalogReadIncomplete = true
+            }
+            if (!loaded && !catalogReadIncomplete && !catalogBackupUsed) {
+                ImportStaging.current.recover(appContext.filesDir, bookCache, chapterCache)
+            }
             ruleCache = loadList(FILE_RULES, ReplacementRuleRecord::fromJson)
             themeCache = loadList(FILE_THEMES, ReaderThemeRecord::fromJson)
             bookmarkCache = loadList(FILE_BOOKMARKS, BookmarkRecord::fromJson)
@@ -199,25 +211,29 @@ class JsonDatabase private constructor(context: Context) {
         lock.writeLock().lock()
         try {
             dirtyFiles.clear()
+            loadAll()
+            // A restored book can reuse a chapter id previously read in this process.
+            decompressedTextCache.evictAll()
+            loaded = true
         } finally {
             lock.writeLock().unlock()
         }
-        loadAll()
     }
 
     @Synchronized
     fun flush() {
+        // A sync or shutdown can be the first database operation in a cold process.
+        ensureLoaded()
         cancelPendingDirtyFlush()
         lock.writeLock().lock()
         try {
             rebuildIndexesLocked()
-            saveList(FILE_BOOKS, bookCache, BookRecord::toJson)
-            saveList(FILE_CHAPTERS, chapterCache, ChapterRecord::toJson)
+            saveCatalogLocked()
             saveList(FILE_RULES, ruleCache, ReplacementRuleRecord::toJson)
             saveList(FILE_THEMES, themeCache, ReaderThemeRecord::toJson)
             saveList(FILE_BOOKMARKS, bookmarkCache, BookmarkRecord::toJson)
             saveList(FILE_READING_STATS, readingStatsCache, ReadingTimeEntryRecord::toJson)
-            dirtyFiles.clear()
+            if (dirtyFiles.isNotEmpty()) throw IOException("部分阅读数据未保存，请检查存储空间后重试")
         } finally {
             lock.writeLock().unlock()
         }
@@ -229,7 +245,7 @@ class JsonDatabase private constructor(context: Context) {
         try {
             if (dirtyFiles.isEmpty()) return
             val files = ArrayList(dirtyFiles)
-            dirtyFiles.clear()
+            // Each successful write clears its own flag. A failed file must remain retryable.
             for (fileName in files) saveDirtyFileLocked(fileName)
         } finally {
             lock.writeLock().unlock()
@@ -247,6 +263,10 @@ class JsonDatabase private constructor(context: Context) {
         var list = loadListFromFile(file, parser)
         if (list != null) return list
         list = loadListFromFile(backup, parser)
+        if (fileName == FILE_BOOKS || fileName == FILE_CHAPTERS) {
+            if (list != null) catalogBackupUsed = true
+            if (list == null && (file.exists() || backup.exists())) catalogReadIncomplete = true
+        }
         if (list != null) {
             Log.w(TAG, "使用备份 JSON 恢复 " + fileName)
             return list
@@ -261,11 +281,14 @@ class JsonDatabase private constructor(context: Context) {
             val content = readFileString(file)
             if (content == null || content.trim().isEmpty()) return null
             val array = JSONArray(content)
+            val catalog = file.name.removeSuffix(".bak").let { it == FILE_BOOKS || it == FILE_CHAPTERS }
             for (i in 0 until array.length()) {
                 try {
                     val item = parser(array.getJSONObject(i))
                     if (item != null) list.add(item)
+                    else if (catalog) catalogReadIncomplete = true
                 } catch (e: Exception) {
+                    if (catalog) catalogReadIncomplete = true
                     Log.w(TAG, "解析 " + file.name + " 第 " + i + " 条失败", e)
                 }
             }
@@ -278,6 +301,10 @@ class JsonDatabase private constructor(context: Context) {
 
     private fun <T> saveList(fileName: String, list: List<T>, serializer: (T) -> JSONObject?) {
         try {
+            if (fileName == FILE_BOOKS || fileName == FILE_CHAPTERS) {
+                checkCatalogReadable()
+                BookCatalogFiles(dataDir).recover()
+            }
             val array = JSONArray()
             for (item in list) {
                 val json = serializer(item)
@@ -286,6 +313,7 @@ class JsonDatabase private constructor(context: Context) {
             writeJsonFileAtomic(fileName, array)
             dirtyFiles.remove(fileName)
         } catch (e: Exception) {
+            dirtyFiles.add(fileName)
             Log.e(TAG, "保存 " + fileName + " 失败", e)
         }
     }
@@ -397,11 +425,55 @@ class JsonDatabase private constructor(context: Context) {
         }
     }
 
-    fun insertImportedBook(importedBook: ImportedBook): Long {
-        ensureLoaded()
-        lock.writeLock().lock()
-        try {
-            val bookId = nextId(bookCache)
+    private var lastReservedBookId = 0L
+    private var lastReservedChapterId = 0L
+
+    fun insertImportedBook(importedBook: ImportedBook): Long = ImportBatch().use { batch ->
+        val id = batch.add(importedBook, emptyList())
+        batch.commit()
+        id
+    }
+
+    /** One import worker owns a batch. Pending rows are invisible to readers, sync and delayed saves. */
+    internal inner class ImportBatch : AutoCloseable {
+        private val stagedBooks = ArrayList<BookRecord>()
+        private val stagedChapters = ArrayList<ChapterRecord>()
+
+        fun add(importedBook: ImportedBook, initialTags: List<String>): Long {
+            ensureLoaded()
+            val bookId: Long
+            val firstChapterId: Long
+            lock.writeLock().lock()
+            try {
+                if (stagedBooks.isEmpty()) {
+                    lastReservedBookId = maxOf(lastReservedBookId, nextId(bookCache) - 1)
+                    lastReservedChapterId = maxOf(lastReservedChapterId, nextId(chapterCache) - 1)
+                }
+                do {
+                    lastReservedBookId++
+                } while (File(getChapterTextDir(), "book_$lastReservedBookId").exists())
+                bookId = lastReservedBookId
+                firstChapterId = lastReservedChapterId + 1
+                lastReservedChapterId += importedBook.chapters.size
+            } finally {
+                lock.writeLock().unlock()
+            }
+            try {
+                ImportStaging.current.recordChapters(importedBook.storedPath, bookId, importedBook.coverPath)
+                stage(importedBook, initialTags, bookId, firstChapterId)
+            } catch (failure: Exception) {
+                discardFiles(bookId, importedBook.coverPath)
+                throw failure
+            }
+            return bookId
+        }
+
+        private fun stage(
+            importedBook: ImportedBook,
+            initialTags: List<String>,
+            bookId: Long,
+            firstChapterId: Long,
+        ) {
             val now = System.currentTimeMillis()
 
             val book = BookRecord()
@@ -417,7 +489,12 @@ class JsonDatabase private constructor(context: Context) {
             book.progressIndex = 0
             book.progressOffset = 0
             book.lastReadAt = now
-            book.tags = ArrayList()
+            val sanitizedTags = ArrayList<String>()
+            for (raw in initialTags) {
+                val tag = raw.trim()
+                if (tag.isNotEmpty() && !sanitizedTags.contains(tag)) sanitizedTags.add(tag)
+            }
+            book.tags = sanitizedTags
             book.series = ""
             book.seriesIndex = null
             book.readingStatus = BookRecord.STATUS_UNREAD
@@ -426,10 +503,10 @@ class JsonDatabase private constructor(context: Context) {
             book.currentChapterTitle = if (importedBook.chapters.isEmpty()) "" else importedBook.chapters[0].title ?: ""
             book.createdAt = now
             book.updatedAt = now
-            bookCache.add(book)
-
+            var nextChapterId = firstChapterId
+            val chapters = ArrayList<ChapterRecord>(importedBook.chapters.size)
             for (seed in importedBook.chapters) {
-                val chapterId = nextId(chapterCache)
+                val chapterId = nextChapterId++
                 val chapter = ChapterRecord()
                 chapter.id = chapterId
                 chapter.bookId = bookId
@@ -440,27 +517,77 @@ class JsonDatabase private constructor(context: Context) {
                 chapter.bodyTextStorage = "file_gzip"
                 val bodyText = seed.bodyText ?: ""
                 if (bodyText.isNotEmpty()) {
-                    try {
-                        writeChapterTextToFile(bookId, chapterId, bodyText)
-                        chapter.bodyTextPath = buildChapterTextRelativePath(bookId, chapterId)
-                        chapter.bodyTextSize = bodyText.toByteArray(StandardCharsets.UTF_8).size.toLong()
-                    } catch (e: IOException) {
-                        Log.w(TAG, "写入章节外置正文失败, 回退数据库存储 chapter " + chapterId, e)
-                        chapter.bodyText = bodyText
-                        chapter.bodyTextStorage = "db"
-                        chapter.bodyTextPath = null
-                        chapter.bodyTextSize = 0
-                    }
+                    // ChapterRecord only serializes a file reference. Never publish an in-memory-only fallback.
+                    val bytes = bodyText.toByteArray(StandardCharsets.UTF_8)
+                    writeChapterTextToFile(bookId, chapterId, bytes)
+                    chapter.bodyTextPath = buildChapterTextRelativePath(bookId, chapterId)
+                    chapter.bodyTextSize = bytes.size.toLong()
                 }
-                chapterCache.add(chapter)
+                chapters.add(chapter)
             }
 
-            rebuildIndexesLocked()
-            saveBooksAndChapters()
-            return bookId
-        } finally {
-            lock.writeLock().unlock()
+            stagedBooks.add(book)
+            stagedChapters.addAll(chapters)
         }
+
+        fun commit() {
+            if (stagedBooks.isEmpty()) return
+            lock.writeLock().lock()
+            try {
+                saveCatalogLocked(
+                    bookCache.asSequence() + stagedBooks.asSequence(),
+                    chapterCache.asSequence() + stagedChapters.asSequence(),
+                )
+                for (book in stagedBooks) {
+                    bookCache.add(book)
+                    bookById[book.id] = book
+                }
+                for (chapter in stagedChapters) {
+                    chapterCache.add(chapter)
+                    chapterById[chapter.id] = chapter
+                    chaptersByBookId.getOrPut(chapter.bookId) { ArrayList() }.add(chapter)
+                }
+                for (book in stagedBooks) {
+                    chaptersByBookId[book.id]?.sortBy { it.orderIndex }
+                    book.localPath?.let { ImportStaging.current.finish(File(it)) }
+                }
+                stagedBooks.clear()
+                stagedChapters.clear()
+            } finally {
+                lock.writeLock().unlock()
+            }
+        }
+
+        override fun close() {
+            for (book in stagedBooks) discardFiles(book.id, book.coverPath)
+            stagedBooks.clear()
+            stagedChapters.clear()
+        }
+
+        private fun discardFiles(bookId: Long, path: String?) {
+            deleteChapterTextDir(bookId)
+            if (path != null) {
+                val cover = File(path)
+                if (cover.parentFile == File(appContext.filesDir, "covers") && cover.isFile) cover.delete()
+            }
+        }
+    }
+
+    private fun checkCatalogReadable() {
+        if (catalogReadIncomplete) throw IOException("书库索引不完整，已停止写入并保留原文件，请先恢复备份")
+    }
+
+    private fun saveCatalogLocked(
+        books: Sequence<BookRecord> = bookCache.asSequence(),
+        chapters: Sequence<ChapterRecord> = chapterCache.asSequence(),
+    ) {
+        checkCatalogReadable()
+        BookCatalogFiles(dataDir).commit(
+            books.map(BookRecord::toJson),
+            chapters.map(ChapterRecord::toJson),
+        )
+        dirtyFiles.remove(FILE_BOOKS)
+        dirtyFiles.remove(FILE_CHAPTERS)
     }
 
     fun updateBookInfo(bookId: Long, title: String?, author: String?) {
@@ -495,26 +622,32 @@ class JsonDatabase private constructor(context: Context) {
         }
     }
 
-    fun deleteBook(bookId: Long) {
-        val ids: MutableSet<Long> = HashSet()
-        ids.add(bookId)
-        deleteBooks(ids)
-    }
+    fun deleteBook(bookId: Long): Boolean = deleteBooks(setOf(bookId))
 
-    fun deleteBooks(bookIds: Set<Long>?) {
+    fun deleteBooks(bookIds: Set<Long>?): Boolean {
         ensureLoaded()
-        if (bookIds.isNullOrEmpty()) return
+        if (bookIds.isNullOrEmpty()) return true
         lock.writeLock().lock()
         try {
             val targets: MutableList<BookRecord> = ArrayList()
             for (book in bookCache) if (bookIds.contains(book.id)) targets.add(book)
+            if (targets.isEmpty()) return true
+            // Do not destroy any source file or invalidate the live cache until both indexes are durable.
+            try {
+                saveCatalogLocked(
+                    bookCache.asSequence().filterNot { it.id in bookIds },
+                    chapterCache.asSequence().filterNot { it.bookId in bookIds },
+                )
+            } catch (error: Exception) {
+                Log.e(TAG, "保存删除结果失败", error)
+                return false
+            }
             for (chapter in chapterCache) if (bookIds.contains(chapter.bookId)) decompressedTextCache.remove(chapter.id)
             bookCache.removeAll { bookIds.contains(it.id) }
             chapterCache.removeAll { bookIds.contains(it.bookId) }
             ruleCache.removeAll { it.bookId != null && bookIds.contains(it.bookId) }
             bookmarkCache.removeAll { bookIds.contains(it.bookId) }
             rebuildIndexesLocked()
-            saveBooksAndChapters()
             saveList(FILE_RULES, ruleCache, ReplacementRuleRecord::toJson)
             saveList(FILE_BOOKMARKS, bookmarkCache, BookmarkRecord::toJson)
             for (target in targets) {
@@ -522,6 +655,7 @@ class JsonDatabase private constructor(context: Context) {
                 deleteFileIfExists(target.coverPath)
                 deleteChapterTextDir(target.id)
             }
+            return true
         } finally {
             lock.writeLock().unlock()
         }
@@ -624,6 +758,7 @@ class JsonDatabase private constructor(context: Context) {
         ensureLoaded()
         lock.writeLock().lock()
         try {
+            checkCatalogReadable()
             var changed = false
             for (book in bookCache) {
                 if (!book.contentSha256.isNullOrBlank()) continue
@@ -832,11 +967,6 @@ class JsonDatabase private constructor(context: Context) {
         if (targetTitleAuthorKey.isEmpty()) return null
         for (book in bookCache) if (targetTitleAuthorKey == titleAuthorKeyOrEmpty(book.title, book.author)) return book
         return null
-    }
-
-    private fun saveBooksAndChapters() {
-        saveList(FILE_BOOKS, bookCache, BookRecord::toJson)
-        saveList(FILE_CHAPTERS, chapterCache, ChapterRecord::toJson)
     }
 
     private fun cloneBook(src: BookRecord): BookRecord {
@@ -1757,7 +1887,11 @@ class JsonDatabase private constructor(context: Context) {
 
     private fun safeEquals(left: String?, right: String?): Boolean = left == right
 
-    fun isDatabaseHealthyForStartup(): Boolean = true
+    @Synchronized
+    fun isDatabaseHealthyForStartup(): Boolean {
+        ensureLoaded()
+        return !catalogReadIncomplete
+    }
 
     fun triggerStorageMaintenance() {
         cleanupTemporaryCacheFiles()
@@ -1921,12 +2055,12 @@ class JsonDatabase private constructor(context: Context) {
     }
 
     @Throws(IOException::class)
-    private fun writeChapterTextToFile(bookId: Long, chapterId: Long, bodyText: String) {
+    private fun writeChapterTextToFile(bookId: Long, chapterId: Long, bytes: ByteArray) {
         val dir = File(getChapterTextDir(), "book_" + bookId)
         if (!dir.exists()) dir.mkdirs()
         val file = File(dir, "chapter_" + chapterId + ".txt.gz")
         FileOutputStream(file).use { fos ->
-            GZIPOutputStream(fos).use { gzOut -> gzOut.write(bodyText.toByteArray(StandardCharsets.UTF_8)) }
+            GZIPOutputStream(fos).use { gzOut -> gzOut.write(bytes) }
         }
     }
 
@@ -2171,8 +2305,8 @@ class JsonDatabase private constructor(context: Context) {
     companion object {
         private const val TAG = "JsonDatabase"
         private const val DATABASE_DIR = "database"
-        private const val FILE_BOOKS = "books.json"
-        private const val FILE_CHAPTERS = "chapters.json"
+        private const val FILE_BOOKS = BookCatalogFiles.BOOKS
+        private const val FILE_CHAPTERS = BookCatalogFiles.CHAPTERS
         private const val FILE_RULES = "rules.json"
         private const val FILE_THEMES = "themes.json"
         private const val FILE_BOOKMARKS = "bookmarks.json"

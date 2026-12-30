@@ -29,6 +29,7 @@ import com.metahumanz.pacilread.reader.modern.theme.ReaderThemePalette
 import com.metahumanz.pacilread.reader.modern.tts.ReaderTtsController
 import com.metahumanz.pacilread.theme.ThemeModeHelper
 import com.metahumanz.pacilread.ui.GlassUiHelper
+import com.metahumanz.pacilread.ui.TransitionMotionModeHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -44,6 +45,7 @@ class ReaderChromeController(
     private val state: ReaderSessionState,
     private val ui: ReaderUiUtils,
 ) {
+    private var floatingDialogs = 0
     private val autoHideRunnable = Runnable { setControlsVisible(false) }
     private val controlsTransitionEndRunnable = Runnable {
         state.controlsTransitionActive = false
@@ -245,6 +247,7 @@ class ReaderChromeController(
 
     fun applyReaderMenuPalette(palette: ReaderThemePalette?, readerTextColor: Int) {
         palette ?: return
+        val tokens = ThemeModeHelper.resolveReaderTokens(activity)
         menuPanelColor = opaqueColor(palette.pageColor)
         val darkPanel = isDarkColor(menuPanelColor)
         menuPanelStrokeColor = shiftSurfaceColor(menuPanelColor, if (darkPanel) 0.22f else 0.13f)
@@ -253,19 +256,18 @@ class ReaderChromeController(
         menuTextColor = ensureReadableText(readerTextColor, menuPanelColor, 4.5)
         menuMutedTextColor = ensureReadableText(blendColors(menuTextColor, menuPanelColor, 0.18f), menuPanelColor, 4.5)
         menuButtonTextColor = ensureReadableText(menuTextColor, menuButtonColor, 4.5)
-        menuActiveFillColor = opaqueColor(colorOrDefault(ThemeModeHelper.resolveThemeAttrColor(activity, R.attr.themeColorReaderMenuButtonActiveFill),
-            if (darkPanel) shiftSurfaceColor(menuPanelColor, 0.32f) else ThemeModeHelper.resolveColor(activity, R.color.primary)))
-        menuActiveStrokeColor = opaqueColor(colorOrDefault(ThemeModeHelper.resolveThemeAttrColor(activity, R.attr.themeColorReaderMenuButtonActiveStroke),
-            shiftSurfaceColor(menuActiveFillColor, if (isDarkColor(menuActiveFillColor)) 0.18f else 0.16f)))
-        menuActiveTextColor = ensureReadableText(ThemeModeHelper.resolveThemeAttrColor(activity, R.attr.themeColorReaderMenuButtonActiveText), menuActiveFillColor, 4.5)
+        menuActiveFillColor = opaqueColor(tokens.readerMenuButtonActiveFill)
+        menuActiveStrokeColor = opaqueColor(tokens.readerMenuButtonActiveStroke)
+        menuActiveTextColor = ensureReadableText(tokens.readerMenuButtonActiveText, menuActiveFillColor, 4.5)
         applyReaderMenuSurfaces()
     }
 
     fun styleReaderMenuButton(button: Button?, active: Boolean) {
         button ?: return
+        val tokens = ThemeModeHelper.resolveReaderTokens(activity)
         button.setTag(R.id.tag_glass_background, false)
         button.background = createRoundedDrawable(if (active) menuActiveFillColor else menuButtonColor,
-            if (active) menuActiveStrokeColor else menuButtonStrokeColor, resolveDimensionAttr(R.attr.themeRadiusReaderButton, 18))
+            if (active) menuActiveStrokeColor else menuButtonStrokeColor, ui.dp(tokens.buttonRadiusDp).toFloat())
         button.setTextColor(if (active) menuActiveTextColor else menuButtonTextColor)
     }
 
@@ -302,9 +304,10 @@ class ReaderChromeController(
 
     fun styleThemeButton(button: Button?, active: Boolean) {
         button ?: return
+        val tokens = ThemeModeHelper.resolveReaderTokens(activity)
         button.setTag(R.id.tag_glass_background, false)
         button.background = createRoundedDrawable(if (active) menuActiveFillColor else menuButtonColor,
-            if (active) menuActiveStrokeColor else menuButtonStrokeColor, resolveDimensionAttr(R.attr.themeRadiusReaderButton, 18))
+            if (active) menuActiveStrokeColor else menuButtonStrokeColor, ui.dp(tokens.buttonRadiusDp).toFloat())
         button.setTextColor(if (active) menuActiveTextColor else menuMutedTextColor)
     }
 
@@ -341,8 +344,27 @@ class ReaderChromeController(
 
     fun cancelAutoHide() = runtime.mainHandler.removeCallbacks(autoHideRunnable)
 
+    // With immersive navigation the first edge pull can be delivered as an
+    // outside tap. Let Android handle back until the last floating dialog leaves.
+    fun prepareDialogBackGesture(): () -> Unit {
+        if (Build.VERSION.SDK_INT < 34 || !TransitionMotionModeHelper.isFluidMode(runtime.settingsStore)) return {}
+        floatingDialogs++
+        if (floatingDialogs == 1 && !state.controlsVisible) {
+            suppressInsetDrivenReflowTemporarily()
+            updateSystemBarsVisibility(true)
+        }
+        return {
+            floatingDialogs--
+            if (floatingDialogs == 0 && !state.controlsVisible && !activity.isFinishing && !activity.isDestroyed) {
+                suppressInsetDrivenReflowTemporarily()
+                updateSystemBarsVisibility(false)
+            }
+        }
+    }
+
     @Suppress("DEPRECATION")
-    fun updateSystemBarsVisibility(showSystemBars: Boolean) {
+    fun updateSystemBarsVisibility(showControls: Boolean) {
+        val showSystemBars = showControls || floatingDialogs > 0
         val window = activity.window
         val decorView = window.decorView
         var flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
@@ -381,8 +403,9 @@ class ReaderChromeController(
 
     private fun applyReaderMenuPanel(panel: View?) {
         panel ?: return
+        val tokens = ThemeModeHelper.resolveReaderTokens(activity)
         panel.setTag(R.id.tag_glass_background, false)
-        panel.background = createRoundedDrawable(menuPanelColor, menuPanelStrokeColor, resolveDimensionAttr(R.attr.themeRadiusReaderPanel, 24))
+        panel.background = createRoundedDrawable(menuPanelColor, menuPanelStrokeColor, ui.dp(tokens.cardRadiusDp).toFloat())
     }
 
     private fun applyReaderMenuHierarchy(view: View?) {
