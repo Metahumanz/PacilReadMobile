@@ -175,6 +175,8 @@ open class ModernReaderActivity : ThemedReaderActivity() {
         if (::tts.isInitialized) tts.bindPlaybackService()
     }
 
+    internal fun prepareDialogBackGesture(): () -> Unit = chrome.prepareDialogBackGesture()
+
     fun applyReaderUiThemeWithoutRecreate() {
         applyResolvedReaderThemeWithoutRecreate()
         if (::style.isInitialized) {
@@ -1418,6 +1420,7 @@ open class ModernReaderActivity : ThemedReaderActivity() {
             LinearLayout.LayoutParams.WRAP_CONTENT,
         )
         inputParams.setMargins(0, ui.dp(14), 0, 0)
+        inputParams.weight = 1f
         contentLayout.addView(editText, inputParams)
 
         val buttonRow = LinearLayout(this)

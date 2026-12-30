@@ -1,6 +1,7 @@
 package com.metahumanz.pacilread.reader.modern.dialog
 
 import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
@@ -14,6 +15,7 @@ import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
 import com.metahumanz.pacilread.R
+import com.metahumanz.pacilread.SettingsActivity
 import com.metahumanz.pacilread.reader.ReaderThemeConfig
 import com.metahumanz.pacilread.reader.modern.ModernReaderActivity
 import com.metahumanz.pacilread.reader.modern.ReaderRuntime
@@ -26,8 +28,6 @@ import com.metahumanz.pacilread.reader.modern.theme.ReaderDisplayModeHelper
 import com.metahumanz.pacilread.reader.modern.theme.ReaderThemePalette
 import com.metahumanz.pacilread.reader.modern.ui.ReaderChromeController
 import com.metahumanz.pacilread.reader.modern.ui.ReaderStyleController
-import android.content.Intent
-import com.metahumanz.pacilread.SettingsActivity
 import com.metahumanz.pacilread.theme.ThemeBridgeSyncHelper
 import com.metahumanz.pacilread.theme.ThemeModeHelper
 import com.metahumanz.pacilread.ui.GlassUiHelper
@@ -46,9 +46,14 @@ class ReaderStyleDialogController(
     private val chrome: ReaderChromeController,
 ) {
     fun showStyleDialog(backgroundPickerRequestCode: Int) {
+        bindStyleDialog(backgroundPickerRequestCode, null)
+    }
+
+    private fun bindStyleDialog(backgroundPickerRequestCode: Int, current: AlertDialog?) {
         val contentView = LayoutInflater.from(activity).inflate(R.layout.dialog_reader_style, null, false)
+        val dialog = current ?: AlertDialog.Builder(activity).setView(contentView).create()
         val refs = StyleDialogViews(contentView)
-        dialogSupport.applyTocStyleFullscreenInsets(contentView, refs.contentContainer)
+        dialogSupport.applyTocStyleFullscreenInsets(contentView)
         refs.uiThemeSpinner.adapter = dialogSupport.buildSpinnerAdapter(arrayOf("跟随应用", "跟随系统", "浅色", "深色"))
         refs.doublePageModeSpinner.adapter = dialogSupport.buildSpinnerAdapter(ReaderOptionCatalog.DOUBLE_PAGE_MODE_LABELS)
         refs.fontFamilySpinner.adapter = dialogSupport.buildSpinnerAdapter(ReaderOptionCatalog.READER_FONT_FAMILY_LABELS)
@@ -168,13 +173,25 @@ class ReaderStyleDialogController(
             updateDoublePageModeAvailability(refs)
             autoApply.run()
         }
-        refs.fontFamilySpinner.onItemSelectedListener = ItemSelectedListener { autoApply.run() }
-        refs.textColorSpinner.onItemSelectedListener = ItemSelectedListener {
+        refs.fontFamilySpinner.onSelectionChange { autoApply.run() }
+        refs.textColorSpinner.onSelectionChange {
             refreshTextColorPreview.run()
             autoApply.run()
         }
-        refs.uiThemeSpinner.onItemSelectedListener = ItemSelectedListener { autoApply.run() }
-        refs.doublePageModeSpinner.onItemSelectedListener = ItemSelectedListener { autoApply.run() }
+        refs.uiThemeSpinner.onSelectionChange {
+            val previous = ThemeModeHelper.getResolvedReaderAppearanceLabel(activity)
+            autoApply.run()
+            if (previous != ThemeModeHelper.getResolvedReaderAppearanceLabel(activity)) {
+                // XML colours are resolved at inflation. Swap the content in the same
+                // window after Spinner finishes dispatching its current selection.
+                contentView.post {
+                    if (dialog.isShowing && contentView.isAttachedToWindow) {
+                        bindStyleDialog(backgroundPickerRequestCode, dialog)
+                    }
+                }
+            }
+        }
+        refs.doublePageModeSpinner.onSelectionChange { autoApply.run() }
         refs.doublePageTurnOneButton.setOnClickListener {
             applyDoublePageTurnStepButtons(refs, "one")
             autoApply.run()
@@ -208,7 +225,7 @@ class ReaderStyleDialogController(
             autoApply.run()
         }
         refs.customColorButton.setOnClickListener {
-            showCustomColorPickerDialog(Runnable {
+            showCustomColorPickerDialog(dialog, Runnable {
                 refs.textColorSpinner.setSelection(
                     ReaderOptionCatalog.indexOf(ReaderOptionCatalog.READER_TEXT_COLOR_KEYS, "custom", 0),
                     false,
@@ -218,8 +235,7 @@ class ReaderStyleDialogController(
             })
         }
 
-        val dialog = AlertDialog.Builder(activity).setView(contentView).create()
-        dialogSupport.addAlignedCloseButton(contentView, R.id.style_title, refs.contentContainer, dialog)
+        dialogSupport.bindHeader(contentView, "阅读样式", dialog)
         contentView.findViewById<View>(R.id.style_button_pick_background).setOnClickListener {
             style.openBackgroundPicker(backgroundPickerRequestCode)
         }
@@ -230,7 +246,7 @@ class ReaderStyleDialogController(
             style.applyReaderSettings()
         }
         contentView.findViewById<View>(R.id.style_button_save_theme).setOnClickListener {
-            promptSaveTheme(Runnable { renderThemeRows(refs.customThemeList, dialog, refs, selectedReaderTheme) })
+            promptSaveTheme(dialog, Runnable { renderThemeRows(refs.customThemeList, dialog, refs, selectedReaderTheme) })
         }
 
         val syncFromAppBtn = contentView.findViewById<Button?>(R.id.style_button_sync_from_app)
@@ -263,7 +279,7 @@ class ReaderStyleDialogController(
             )
             ThemeModeHelper.invalidateCache()
             activity.applyReaderUiThemeWithoutRecreate()
-            refreshUndoState()
+            if (dialog.isShowing) bindStyleDialog(backgroundPickerRequestCode, dialog)
             ui.showToast("已从正文「${palette.displayName}」同步到应用界面")
         }
         undoBridgeBtn?.setOnClickListener {
@@ -275,8 +291,10 @@ class ReaderStyleDialogController(
                 refs.backgroundText.text = style.currentBackgroundLabel()
                 refreshTextColorPreview.run()
                 style.applyReaderSettings()
-                if (undoneApp) activity.applyReaderUiThemeWithoutRecreate()
-                refreshUndoState()
+                if (undoneApp) {
+                    activity.applyReaderUiThemeWithoutRecreate()
+                    if (dialog.isShowing) bindStyleDialog(backgroundPickerRequestCode, dialog)
+                } else refreshUndoState()
                 ui.showToast(if (undoneReader) "已撤销正文样式套用" else "已撤销界面主题同步")
             }
         }
@@ -285,7 +303,17 @@ class ReaderStyleDialogController(
             activity.startActivity(Intent(activity, SettingsActivity::class.java))
         }
 
-        dialogSupport.showImmersiveFullscreenDialog(dialog, state.controlsVisible)
+        if (current == null) {
+            dialogSupport.showImmersiveFullscreenDialog(dialog, state.controlsVisible)
+        } else {
+            val host = dialog.findViewById<ViewGroup>(android.R.id.custom) ?: return
+            val previous = host.getChildAt(0) ?: return
+            val y = previous.findViewById<View>(R.id.style_scroll).scrollY
+            val params = previous.layoutParams
+            host.removeView(previous)
+            host.addView(contentView, params)
+            contentView.post { contentView.findViewById<View>(R.id.style_scroll).scrollTo(0, y) }
+        }
         contentView.requestApplyInsets()
         renderThemeRows(refs.customThemeList, dialog, refs, selectedReaderTheme)
     }
@@ -420,10 +448,10 @@ class ReaderStyleDialogController(
         }, "render reader themes")
     }
 
-    private fun promptSaveTheme(onSaved: Runnable) {
-        val input = EditText(activity).apply { hint = "主题名称" }
+    private fun promptSaveTheme(parent: AlertDialog, onSaved: Runnable) {
+        val input = EditText(activity).apply { setHint(R.string.reader_theme_name) }
         val dialog = AlertDialog.Builder(activity)
-            .setTitle("保存当前主题")
+            .setTitle(R.string.reader_save_current_theme)
             .setView(input)
             .setNegativeButton("取消", null)
             .setPositiveButton("保存") { _, _ ->
@@ -438,7 +466,7 @@ class ReaderStyleDialogController(
                 }, "save reader theme")
             }
             .create()
-        dialogSupport.showStyledDialog(dialog)
+        dialogSupport.showStyledDialog(dialog, parent)
     }
 
     private fun effectiveReaderThemeForDialog(selectedReaderTheme: String?): String {
@@ -446,7 +474,7 @@ class ReaderStyleDialogController(
         return if (selectedReaderTheme.isNullOrBlank()) "paper" else selectedReaderTheme
     }
 
-    private fun showCustomColorPickerDialog(onApply: Runnable?) {
+    private fun showCustomColorPickerDialog(parent: AlertDialog, onApply: Runnable?) {
         val contentView = LayoutInflater.from(activity).inflate(R.layout.dialog_color_picker, null, false)
         val colorPlane = contentView.findViewById<HsvColorPlaneView>(R.id.color_plane)
         val hueSeek = contentView.findViewById<SeekBar>(R.id.color_seek_hue)
@@ -491,7 +519,7 @@ class ReaderStyleDialogController(
             dialog.dismiss()
             onApply?.run()
         }
-        dialogSupport.showStyledDialog(dialog)
+        dialogSupport.showStyledDialog(dialog, parent)
         // 避免弹窗动态着色覆盖实时字色预览色块
         colorPlane.setTag(R.id.tag_dynamic_surface_role, null)
         colorPlane.background = null
@@ -510,15 +538,22 @@ class ReaderStyleDialogController(
         refs.bottomValue.text = "${refs.bottomSeek.progress} dp"
     }
 
-    private class ItemSelectedListener(private val action: () -> Unit) : AdapterView.OnItemSelectedListener {
-        override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = action()
-        override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+    // Ignore the spinner callback that is dispatched when the sheet is rebound.
+    private fun Spinner.onSelectionChange(action: () -> Unit) {
+        var previous = selectedItemPosition
+        onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (position == previous) return
+                previous = position
+                action()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
     }
 
     private class StyleDialogViews(root: View) {
         val fontFamilySpinner: Spinner = root.findViewById(R.id.style_spinner_font_family)
         val textColorSpinner: Spinner = root.findViewById(R.id.style_spinner_text_color)
-        val contentContainer: View = root.findViewById(R.id.style_content)
         val fontSeek: SeekBar = root.findViewById(R.id.style_seek_font)
         val fontWeightSeek: SeekBar = root.findViewById(R.id.style_seek_font_weight)
         val lineSeek: SeekBar = root.findViewById(R.id.style_seek_line_spacing)

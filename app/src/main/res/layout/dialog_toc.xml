@@ -15,14 +15,7 @@
         android:paddingRight="16dp"
         android:paddingBottom="16dp">
 
-        <TextView
-            android:id="@+id/toc_title"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="目录"
-            android:textColor="?attr/themeColorOnSurface"
-            android:textSize="24sp"
-            android:textStyle="bold" />
+        <include layout="@layout/include_reader_dialog_header" />
 
         <TextView
             android:layout_width="wrap_content"

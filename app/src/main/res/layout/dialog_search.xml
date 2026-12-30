@@ -52,6 +52,7 @@
         android:id="@+id/search_result_body"
         android:layout_width="match_parent"
         android:layout_height="320dp"
+        android:layout_weight="1"
         android:layout_marginTop="10dp">
 
         <ListView

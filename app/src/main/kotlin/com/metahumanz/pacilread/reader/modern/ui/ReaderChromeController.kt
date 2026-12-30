@@ -29,6 +29,7 @@ import com.metahumanz.pacilread.reader.modern.theme.ReaderThemePalette
 import com.metahumanz.pacilread.reader.modern.tts.ReaderTtsController
 import com.metahumanz.pacilread.theme.ThemeModeHelper
 import com.metahumanz.pacilread.ui.GlassUiHelper
+import com.metahumanz.pacilread.ui.TransitionMotionModeHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -44,6 +45,7 @@ class ReaderChromeController(
     private val state: ReaderSessionState,
     private val ui: ReaderUiUtils,
 ) {
+    private var floatingDialogs = 0
     private val autoHideRunnable = Runnable { setControlsVisible(false) }
     private val controlsTransitionEndRunnable = Runnable {
         state.controlsTransitionActive = false
@@ -342,8 +344,27 @@ class ReaderChromeController(
 
     fun cancelAutoHide() = runtime.mainHandler.removeCallbacks(autoHideRunnable)
 
+    // With immersive navigation the first edge pull can be delivered as an
+    // outside tap. Let Android handle back until the last floating dialog leaves.
+    fun prepareDialogBackGesture(): () -> Unit {
+        if (Build.VERSION.SDK_INT < 34 || !TransitionMotionModeHelper.isFluidMode(runtime.settingsStore)) return {}
+        floatingDialogs++
+        if (floatingDialogs == 1 && !state.controlsVisible) {
+            suppressInsetDrivenReflowTemporarily()
+            updateSystemBarsVisibility(true)
+        }
+        return {
+            floatingDialogs--
+            if (floatingDialogs == 0 && !state.controlsVisible && !activity.isFinishing && !activity.isDestroyed) {
+                suppressInsetDrivenReflowTemporarily()
+                updateSystemBarsVisibility(false)
+            }
+        }
+    }
+
     @Suppress("DEPRECATION")
-    fun updateSystemBarsVisibility(showSystemBars: Boolean) {
+    fun updateSystemBarsVisibility(showControls: Boolean) {
+        val showSystemBars = showControls || floatingDialogs > 0
         val window = activity.window
         val decorView = window.decorView
         var flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION

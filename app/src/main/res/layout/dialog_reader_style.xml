@@ -1,15 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/style_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:orientation="vertical"
     android:background="@drawable/bg_toc_fullscreen">
+
+    <include layout="@layout/include_reader_dialog_header" />
 
     <ScrollView
         android:id="@+id/style_scroll"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:clipToPadding="false"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:requiresFadingEdge="vertical"
+        android:fadingEdgeLength="12dp"
         android:overScrollMode="never"
         android:scrollbars="none">
 
@@ -17,20 +22,7 @@
         android:id="@+id/style_content"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingLeft="20dp"
-        android:paddingTop="18dp"
-        android:paddingRight="16dp"
-        android:paddingBottom="16dp">
-
-        <TextView
-            android:id="@+id/style_title"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="阅读样式"
-            android:textColor="?attr/themeColorOnSurface"
-            android:textSize="24sp"
-            android:textStyle="bold" />
+        android:orientation="vertical">
 
         <TextView
             android:layout_width="wrap_content"
@@ -66,7 +58,9 @@
             android:paddingEnd="10dp"
             android:paddingBottom="8dp" />
 
+
         <CheckBox
+            android:buttonTint="@color/reader_checkbox_tint"
             android:id="@+id/style_check_double_page"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -556,6 +550,7 @@
             android:textColor="?attr/themeColorOnSurfaceMuted" />
 
         <CheckBox
+            android:buttonTint="@color/reader_checkbox_tint"
             android:id="@+id/style_check_keep_screen_on"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -564,6 +559,7 @@
             android:textColor="?attr/themeColorOnSurface" />
 
         <CheckBox
+            android:buttonTint="@color/reader_checkbox_tint"
             android:id="@+id/style_check_show_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -710,7 +706,7 @@
             android:paddingTop="10dp"
             android:paddingEnd="20dp"
             android:paddingBottom="10dp"
-            android:text="保存当前主题"
+            android:text="@string/reader_save_current_theme"
             android:textColor="?attr/themeColorPrimary" />
 
         <LinearLayout
@@ -724,4 +720,4 @@
     </LinearLayout>
 
     </ScrollView>
-</FrameLayout>
+</LinearLayout>
