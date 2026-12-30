@@ -1831,16 +1831,15 @@ class JsonDatabase private constructor(context: Context) {
     private fun canonicalReadingStatsIdentity(bookIdentity: String?, bookTitle: String?, bookAuthor: String?): String {
         val safeIdentity = bookIdentity?.trim() ?: ""
         if (ReadingStatsUtils.LEGACY_BOOK_IDENTITY == safeIdentity) return ReadingStatsUtils.LEGACY_BOOK_IDENTITY
-        val titleAuthorKey = titleAuthorKeyOrEmpty(bookTitle, bookAuthor)
-        if (titleAuthorKey.isNotEmpty()) return ReadingStatsUtils.buildBookIdentity(bookTitle, bookAuthor)
-        return safeIdentity
+        val safeTitle = bookTitle?.trim() ?: ""
+        val safeAuthor = bookAuthor?.trim() ?: ""
+        return ReadingStatsUtils.canonicalBookIdentity(safeIdentity, safeTitle, safeAuthor)
     }
 
     private fun readingStatsBookGroupKey(entry: ReadingTimeEntryRecord): String {
         val safeIdentity = canonicalReadingStatsIdentity(entry.bookIdentity, entry.bookTitle, entry.bookAuthor)
         if (ReadingStatsUtils.LEGACY_BOOK_IDENTITY == safeIdentity) return "legacy:" + safeIdentity
-        val titleAuthorKey = titleAuthorKeyOrEmpty(entry.bookTitle, entry.bookAuthor)
-        return if (titleAuthorKey.isEmpty()) "identity:" + safeIdentity else "title-author:" + titleAuthorKey
+        return "identity:" + safeIdentity
     }
 
     private fun readingStatsBucketGroupKey(entry: ReadingTimeEntryRecord): String {
@@ -1855,13 +1854,9 @@ class JsonDatabase private constructor(context: Context) {
         rightTitle: String?,
         rightAuthor: String?,
     ): Boolean {
-        val safeLeftIdentity = leftIdentity?.trim() ?: ""
-        val safeRightIdentity = rightIdentity?.trim() ?: ""
-        if (safeLeftIdentity.isNotEmpty() && safeLeftIdentity == safeRightIdentity) return true
-        if (ReadingStatsUtils.LEGACY_BOOK_IDENTITY == safeLeftIdentity || ReadingStatsUtils.LEGACY_BOOK_IDENTITY == safeRightIdentity) return false
-        val leftTitleAuthorKey = titleAuthorKeyOrEmpty(leftTitle, leftAuthor)
-        val rightTitleAuthorKey = titleAuthorKeyOrEmpty(rightTitle, rightAuthor)
-        return leftTitleAuthorKey.isNotEmpty() && leftTitleAuthorKey == rightTitleAuthorKey
+        val safeLeftIdentity = canonicalReadingStatsIdentity(leftIdentity, leftTitle, leftAuthor)
+        val safeRightIdentity = canonicalReadingStatsIdentity(rightIdentity, rightTitle, rightAuthor)
+        return safeLeftIdentity.isNotEmpty() && safeLeftIdentity == safeRightIdentity
     }
 
     private fun titleAuthorKeyOrEmpty(title: String?, author: String?): String {
