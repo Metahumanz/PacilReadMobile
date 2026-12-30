@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="changelog_1_5_1_title">v1.5.1 — 阅读统计身份修复</string>
+    <string name="changelog_1_5_1_date">2026-12-30</string>
+    <string name="changelog_1_5_1_stats">跨端书籍身份与统计</string>
+    <string name="changelog_1_5_1_unknown_hash">"  •  读取本地或远端阅读统计时，严格保留不可重算的未知书籍身份哈希，仅映射空值与可验证的旧版 Android 哈希"</string>
+    <string name="changelog_1_5_1_grouping">"  •  按规范化书籍身份分桶与匹配，避免未知哈希记录仅凭书名与作者被误合并到同名书籍"</string>
+
     <string name="changelog_1_5_0_title">v1.5.0 — 书架与主题</string>
     <string name="changelog_1_5_0_date">2026-12-30</string>
     <string name="changelog_1_5_0_library">导入与整理</string>
