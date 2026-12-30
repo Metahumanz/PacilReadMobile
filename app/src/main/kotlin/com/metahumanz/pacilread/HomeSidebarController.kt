@@ -103,6 +103,13 @@ internal class HomeSidebarController(
     val isDrawerOpen: Boolean
         get() = isDrawerVisible()
 
+    var onVisibilityChanged: (() -> Unit)? = null
+    val canPreviewBack get() = drawerOpen && !drawerAnimating && !drawerDragging
+
+    fun previewBack(progress: Float) {
+        if (isDrawerVisible()) applyDrawerOffsetState(-drawerWidth() * .32f * progress, true)
+    }
+
     fun onBackPressed(): Boolean {
         if (!isDrawerVisible()) return false
         closeDrawer()
@@ -328,7 +335,11 @@ internal class HomeSidebarController(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (drawerDragging) {
-                    finishDrawerGesture()
+                    if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                        val wasOpen = drawerGestureStartedOpen
+                        resetDrawerGesture()
+                        if (wasOpen) openDrawer() else closeDrawer()
+                    } else finishDrawerGesture()
                     true
                 } else if (drawerCandidate && isDrawerVisible() && x > drawerWidth()) {
                     closeDrawer()
@@ -437,6 +448,7 @@ internal class HomeSidebarController(
         val targetPanelAlpha = drawerPanelAlpha(targetProgress)
         val targetPanelScaleY = drawerPanelScaleY(targetProgress)
         container.visibility = View.VISIBLE
+        onVisibilityChanged?.invoke()
         if (scrim.visibility != View.VISIBLE) {
             scrim.visibility = View.VISIBLE
             scrim.alpha = drawerScrimAlpha(drawerProgressForOffset(startOffset))
@@ -500,6 +512,7 @@ internal class HomeSidebarController(
             scrim.alpha = 0f
         }
         drawerOpen = progress > 0.95f
+        if (!drawerDragging && !keepVisible) onVisibilityChanged?.invoke()
     }
 
     private fun drawerProgressForOffset(offset: Float): Float {

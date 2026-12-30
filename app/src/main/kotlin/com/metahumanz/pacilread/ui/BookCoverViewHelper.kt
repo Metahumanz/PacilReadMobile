@@ -65,6 +65,13 @@ object BookCoverViewHelper {
                     if (latest != null && !latest.isRecycled) {
                         coverView.setImageBitmap(latest)
                         fallbackView?.visibility = View.GONE
+                        // A decode may finish after the last scroll event, while a placeholder is still under glass.
+                        if (coverView.isShown) {
+                            val root = coverView.rootView
+                            (root.findViewById<View>(R.id.bottom_navigation) as? LiquidGlassNavBarView)?.requestBackdropRefresh()
+                            root.findViewById<View>(R.id.layout_bookshelf_batch_actions)
+                                ?.takeIf { it.isShown }?.let(GlassPanel::refresh)
+                        }
                     } else {
                         coverView.setImageDrawable(null)
                         fallbackView?.apply {

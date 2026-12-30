@@ -1,17 +1,19 @@
 package com.metahumanz.pacilread.ui
 
+import com.metahumanz.pacilread.theme.AppThemeStylist
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
-import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.HapticFeedbackConstants
@@ -42,9 +44,9 @@ import kotlin.math.roundToInt
  * - 材质档位：`liquidGlassMode`（`none` / `standard` / `ultra`）。
  *
  * 核心光学与物理特性：
- * - API 33+ 优先使用移植自 `liquid_glass.frag` 的 AGSL `RuntimeShader`（斜面折射、28% 清晰 + 72% 宽雾、
+ * - API 33+ 优先使用移植自 `liquid_glass.frag` 的 AGSL `RuntimeShader`（斜面折射、14% 清晰 + 86% 宽雾、
  *   高饱和透光、背景亮度自适应对比度染色、法线驱动上下缘高光、浅色 0.67dp 外缘细暗线、触控光晕扩散）；
- * - 抬升水滴透镜：反向外折 + `ultra` 档红蓝色散 + 外部专属柔影（`EVEN_ODD` 裁剪）+ 透镜内子项放大 16%；
+ * - 抬升水滴透镜：反向外折 + `ultra` 档红蓝色散 + 外部专属柔影（`clipOutPath` 裁剪）+ 透镜内子项放大 16%；
  * - 7 组阻尼弹簧（`lens` / `lift` / `swell` / `stretch` / `jelly` / `glow` / `glowSpread`）：
  *   按压膨胀、边缘橡皮筋拉伸、甩动惯性切页（100ms 投影）、加速拉伸/刹车压扁果冻形变、UIKit 规则延迟落位；
  * - API 31–32 自动降级为 `RenderEffect` 模糊 + Canvas 高光透镜；API 26–30 自动降级为宽雾采样 Bitmap + 高光透镜。
@@ -56,7 +58,6 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     interface InteractionListener {
-        fun onTabSelected(targetIndex: Int) {}
         fun onScrubPosition(position: Float)
         fun onScrubFinished(targetIndex: Int)
     }
@@ -65,23 +66,21 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
     // API 33+ AGSL 光学着色器（失败时自动置 null 走降级路径）
-    private val agslShader: LiquidGlassAgslShader? = LiquidGlassAgslShader.tryCreate()
+    private val agslShader: LiquidGlassAgslShader? = createGlassShader()
 
-    // 双路背景捕获：清晰图（28% + 透镜折射采样）+ 宽雾图（72% + 5 点亮度采样）
+    // 双路背景捕获：清晰图 + 宽雾图（5 点亮度采样）
     private var backdropSourceView: View? = null
     private var sharpBitmap: Bitmap? = null
     private var sharpCanvas: Canvas? = null
     private var hazeBitmap: Bitmap? = null
     private var hazeCanvas: Canvas? = null
-    private var blurWorkPixels: IntArray = IntArray(0)
-    private var blurTempPixels: IntArray = IntArray(0)
-    private var behindLuma: Float = 0.92f
-    private var lastBackdropCaptureMs = 0L
-    private var backdropRefreshPosted = false
-    private val backdropRefreshRunnable = Runnable {
-        backdropRefreshPosted = false
-        captureBackdropNow()
-    }
+    private val backdropBlur = BackdropBlur()
+    private val hazeSource = Rect()
+    private val hazeTarget = Rect()
+    private val samplePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private var sceneInset = 0
+    private var behindLuma = 0.92f
+    private var backdropDirty = true
     private val sourceLocation = IntArray(2)
     private val selfLocation = IntArray(2)
 
@@ -99,7 +98,7 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
     private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val outerLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private var dockSelection = -1
     private val indicatorPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val indicatorStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val indicatorSheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -109,7 +108,6 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
     private val lensRect = RectF()
     private val shadowRect = RectF()
     private val barClipPath = Path()
-    private val lensClipPath = Path()
     private val outerClipPath = Path()
 
     private var tokens: AppThemeTokens? = null
@@ -184,7 +182,6 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
     private var lastGradientWidth = -1
     private var lastGradientHeight = -1
     private var lastTokensSignature = ""
-    private var isDrawingMagnified = false
 
     private val isGlassActive: Boolean
         get() = floatingBar && liquidGlassMode != AppThemeConfig.LIQUID_NONE
@@ -229,14 +226,37 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
         activeIcons: List<ImageView>,
         activeLabels: List<TextView>,
     ) {
+        glyphMask = null
         this.tokens = tokens
         this.floatingBar = tokens.floatingNavBar
         this.liquidGlassMode = tokens.liquidGlassMode
         this.labelMode = tokens.liquidGlassNavLabelMode
         this.itemCount = max(1, visibleItemCount)
+        slotContainers.forEach { it.scaleX = 1f; it.scaleY = 1f }
         this.slotContainers = activeSlots
         this.slotIcons = activeIcons
         this.slotLabels = activeLabels
+        dockSelection = -1
+        slotContainers.forEach {
+            it.setTag(R.id.tag_dynamic_surface_role, null)
+            it.background = null
+            val pad = dp(if (floatingBar) 3 else 4)
+            it.setPadding(0, pad, 0, pad)
+        }
+        val iconSize = dp(if (isGlassActive) 28 else 24)
+        slotIcons.forEach { icon ->
+            icon.visibility = if (labelMode == AppThemeConfig.NAV_LABEL_TEXT) GONE else VISIBLE
+            icon.scaleType = if (isGlassActive) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_INSIDE
+            icon.layoutParams = icon.layoutParams.apply { width = iconSize; height = iconSize }
+        }
+        slotLabels.forEach {
+            it.visibility = if (labelMode == AppThemeConfig.NAV_LABEL_ICONS) GONE else VISIBLE
+            it.paint.isFakeBoldText = isGlassActive && it.typeface?.isBold != true
+            it.textSize = if (!floatingBar) 15f else if (labelMode == AppThemeConfig.NAV_LABEL_TEXT) 13f else 10f
+        }
+        lastSlotColors = IntArray(activeSlots.size)
+        activeInk = IntArray(activeSlots.size) { tokens.navTextActive }
+        idleInk = IntArray(activeSlots.size) { tokens.navTextIdle }
         this.selectedIndex = selectedIndex.coerceIn(0, itemCount - 1)
         if (!dragging && !pagerDragging) {
             lensSpring.jumpTo(selectedIndex.toFloat())
@@ -250,8 +270,27 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
         requestBackdropRefresh()
     }
 
+    fun previewGlassFill(fill: Int) {
+        if (!isGlassActive || tokens?.liquidGlassBase == fill) return
+        tokens = tokens?.copy(liquidGlassBase = fill)
+        if (hasBackdropSample) hazeBitmap?.let { updateDockInk(it) }
+        invalidate()
+    }
+
     fun setScrollPosition(position: Float, draggingFromPager: Boolean) {
+        // A dock scrub drives the pager. Its echo must not reset the follow spring
+        // or overwrite the committed selection used when the pointer is cancelled.
+        if (activePointerId != MotionEvent.INVALID_POINTER_ID) {
+            requestBackdropRefresh()
+            return
+        }
         val clamped = position.coerceIn(-0.22f, (itemCount - 1) + 0.22f)
+        if (!floatingBar) {
+            selectedIndex = clamped.roundToInt().coerceIn(0, itemCount - 1)
+            lensSpring.jumpTo(selectedIndex.toFloat())
+            applySlotAppearance()
+            return
+        }
         val wasPagerDragging = this.pagerDragging
         this.pagerDragging = draggingFromPager
         if (draggingFromPager) {
@@ -282,29 +321,25 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
         applySlotAppearance()
         invalidate()
         if (isGlassActive) {
-            requestBackdropRefresh(throttled = true)
+            requestBackdropRefresh()
         }
     }
 
-    fun requestBackdropRefresh(throttled: Boolean = false) {
-        if (!isGlassActive) {
-            fallbackBlurImageView.visibility = View.GONE
-            return
-        }
-        if (backdropSourceView == null || width <= 0 || height <= 0 || visibility != View.VISIBLE) return
-        val now = SystemClock.uptimeMillis()
-        val interval = if (isUltra) BACKDROP_ULTRA_INTERVAL_MS else BACKDROP_STANDARD_INTERVAL_MS
-        if (throttled && now - lastBackdropCaptureMs < interval) {
-            if (!backdropRefreshPosted) {
-                backdropRefreshPosted = true
-                postDelayed(backdropRefreshRunnable, interval)
-            }
-            return
-        }
-        if (!backdropRefreshPosted) {
-            backdropRefreshPosted = true
-            post(backdropRefreshRunnable)
-        }
+    // Coalesce all scroll events before the next draw. Sample after the page
+    // has laid out, in the very same display list as the moving dock.
+    fun requestBackdropRefresh() {
+        if (!isGlassActive || backdropSourceView == null || backdropDirty) return
+        backdropDirty = true
+        invalidate()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (!isGlassActive) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // Leave each destination up to 86dp plus the lens and shell insets.
+        val barWidth = min(MeasureSpec.getSize(widthMeasureSpec), dp(86 * itemCount + 16))
+        val side = dockPadding(barWidth.toFloat()).roundToInt()
+        itemsRow?.setPadding(side, dp(4), side, dp(4))
+        super.onMeasure(MeasureSpec.makeMeasureSpec(barWidth, MeasureSpec.EXACTLY), heightMeasureSpec)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -317,8 +352,6 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
-        removeCallbacks(backdropRefreshRunnable)
-        backdropRefreshPosted = false
         if (choreographerPosted) {
             Choreographer.getInstance().removeFrameCallback(frameCallback)
             choreographerPosted = false
@@ -333,6 +366,13 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
         // 悬浮态统一由本 View 接管原始指针，对齐 prism_ui：按下即刻膨胀抬升，无点击识别延迟
         if (floatingBar && itemCount >= 1) return true
         return super.onInterceptTouchEvent(event)
+    }
+
+    // Taps and accessibility actions use the same labelled destination.
+    // A completed drag follows the scrub path and never emits a second click.
+    override fun performClick(): Boolean {
+        val tab = slotContainers.getOrNull(selectedIndex)
+        return if (floatingBar && tab != null) tab.performClick() else super.performClick()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -442,7 +482,7 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
                     if (wasDragging) {
                         listener.onScrubFinished(target)
                     } else {
-                        listener.onTabSelected(target)
+                        performClick()
                     }
                 } else if (wasDragging) {
                     listener.onScrubFinished(selectedIndex)
@@ -458,20 +498,17 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
             super.dispatchDraw(canvas)
             return
         }
-        if (isDrawingMagnified) {
-            // 正在为抬升透镜重绘放大后的子项，仅画 itemsRow 避免重复画玻璃与背景
-            itemsRow?.let { row ->
-                canvas.save()
-                canvas.translate(row.left.toFloat(), row.top.toFloat())
-                row.draw(canvas)
-                canvas.restore()
-            }
-            return
-        }
-
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
+        if (!floatingBar) {
+            itemsRow?.let { drawChild(canvas, it, drawingTime) }
+            return
+        }
+        if (isGlassActive && backdropDirty) {
+            backdropDirty = false
+            captureBackdropNow()
+        }
         ensureShaders(w, h, t)
 
         // 计算整条底栏按压膨胀（swell）与橡皮筋拉伸（stretch）变换
@@ -491,43 +528,17 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
         }
 
         when {
-            !floatingBar -> drawDockedBar(canvas, w, h, t)
             !isGlassActive -> drawFloatingSolidBar(canvas, w, h, t)
             else -> drawFloatingGlassBar(canvas, w, h, t)
         }
 
-        // 绘制子项（停靠/实色悬浮直接画，玻璃态下按压抬升时会额外绘制透镜放大层）
-        super.dispatchDraw(canvas)
-
-        // 抬升水滴透镜 + 内容放大 16%（复刻 prism_ui LensGlass & LensContent）
-        if (isGlassActive && liftSpring.value > 0.01f) {
-            drawLiftedLensOverlay(canvas, w, h, t, liftSpring.value.coerceIn(0f, 1f))
-        }
-
+        val lift = liftSpring.value.coerceIn(0f, 1f)
+        val raised = isGlassActive && lift > 0.01f
+        val mask = if (raised && hasOpticalLens()) glyphLayer() else null
+        if (raised && mask == null) drawLiftedLensOverlay(canvas, w, h, t, lift, null)
+        itemsRow?.let { drawChild(canvas, it, drawingTime) }
+        if (mask != null) drawLiftedLensOverlay(canvas, w, h, t, lift, mask, scaleX, scaleY, stretchPx)
         canvas.restoreToCount(barSave)
-    }
-
-    private fun drawDockedBar(canvas: Canvas, w: Float, h: Float, t: AppThemeTokens) {
-        bodyPaint.color = t.appSurface
-        canvas.drawRect(0f, 0f, w, h, bodyPaint)
-        dividerPaint.color = t.border
-        dividerPaint.strokeWidth = max(1f, density * 0.8f)
-        canvas.drawLine(0f, 0.5f, w, 0.5f, dividerPaint)
-
-        val innerPad = horizontalInnerPadding()
-        val usableWidth = max(1f, w - innerPad * 2f)
-        val cellWidth = usableWidth / itemCount
-        val indWidth = min(cellWidth * 0.72f, dpF(64f))
-        val indHeight = dpF(32f)
-        val indCenterX = innerPad + (lensSpring.value.coerceIn(0f, (itemCount - 1).toFloat()) + 0.5f) * cellWidth
-        val top = if (labelMode == AppThemeConfig.NAV_LABEL_ICONS) {
-            (h - indHeight) / 2f
-        } else {
-            dpF(7f)
-        }
-        lensRect.set(indCenterX - indWidth / 2f, top, indCenterX + indWidth / 2f, top + indHeight)
-        indicatorPaint.color = t.navActiveBg
-        canvas.drawRoundRect(lensRect, indHeight / 2f, indHeight / 2f, indicatorPaint)
     }
 
     private fun drawFloatingSolidBar(canvas: Canvas, w: Float, h: Float, t: AppThemeTokens) {
@@ -557,11 +568,33 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
         canvas.drawRoundRect(lensRect, lensRect.height() / 2f, lensRect.height() / 2f, indicatorPaint)
     }
 
+    private fun drawGlassShadow(canvas: Canvas, rect: RectF, offset: Float, opacity: Float) {
+        val radius = rect.height() / 2f
+        outerClipPath.reset()
+        outerClipPath.addRoundRect(rect, radius, radius, Path.Direction.CW)
+        canvas.save()
+        canvas.clipOutPath(outerClipPath)
+        // Soft falloff on hardware canvases, including API 26 without shadow layers.
+        for (step in -2..6) {
+            val spread = dpF(step.toFloat())
+            shadowRect.set(rect)
+            shadowRect.offset(0f, offset)
+            shadowRect.inset(-spread, -spread)
+            lensShadowPaint.color = DynamicPaletteEngine.withAlpha(0xFF000000.toInt(), opacity * (7 - step) / 45f)
+            canvas.drawRoundRect(shadowRect, radius + spread, radius + spread, lensShadowPaint)
+        }
+        canvas.restore()
+    }
+
+    private var dockShaderReady = false
+
     private fun drawFloatingGlassBar(canvas: Canvas, w: Float, h: Float, t: AppThemeTokens) {
         val radius = min(w, h) / 2f
         barRect.set(0f, 0f, w, h)
         val lift = liftSpring.value.coerceIn(0f, 1f)
 
+        computeLensRect(w, h, lift, lensRect)
+        drawGlassShadow(canvas, barRect, dpF(2f), if (t.isDark) 0.14f else 0.045f)
         val glow = glowSpring.value.coerceIn(0f, 1f)
         val glowStrength = GLOW_PEAK * glow * glow
         val glowReachPx = dpF(GLOW_REACH_DP) * (1f + GLOW_GROWTH_RATIO * glowSpreadSpring.value.coerceIn(0f, 1f))
@@ -570,8 +603,6 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
         val haze = hazeBitmap
         val agsl = agslShader
         val renderedWithAgsl = if (useAgsl && agsl != null && sharp != null && haze != null) {
-            val tintScale = (t.liquidGlassTintStrength / 50f).coerceIn(0.45f, 1.5f)
-            val barTint = if (t.isDark) t.surfaceContainerHigh else 0xFFF4F4F4.toInt()
             val runtimeShader = agsl.prepareBarShader(
                 sharpBitmap = sharp,
                 hazeBitmap = haze,
@@ -579,13 +610,13 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
                 viewHeight = h,
                 density = density,
                 isDark = t.isDark,
-                tintColor = barTint,
-                tintAlphaScale = tintScale,
+                tintColor = t.liquidGlassBase,
                 behindLuma = behindLuma,
                 glowX = glowCenterX,
                 glowY = glowCenterY,
                 glowStrength = glowStrength,
                 glowReachPx = glowReachPx,
+                sceneInset = sceneInset.toFloat(),
             )
             if (runtimeShader != null) {
                 shaderPaint.shader = runtimeShader
@@ -598,18 +629,19 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
             false
         }
 
+        dockShaderReady = renderedWithAgsl
         if (!renderedWithAgsl) {
             // 降级路径（API 26–32 或 RuntimeShader 不可用）：宽雾底图 + 光学着色 + 上下缘高光
             barClipPath.reset()
             barClipPath.addRoundRect(barRect, radius, radius, Path.Direction.CW)
             canvas.save()
             canvas.clipPath(barClipPath)
-            if (haze != null && fallbackBlurImageView.visibility != View.VISIBLE) {
-                canvas.drawBitmap(haze, null, barRect, null)
+            if (fallbackBlurImageView.visibility == View.VISIBLE && fallbackBlurImageView.drawable != null) {
+                drawChild(canvas, fallbackBlurImageView, drawingTime)
+            } else if (haze != null) {
+                canvas.drawBitmap(haze, null, barRect, samplePaint)
             }
-            val glassAlpha = DynamicPaletteEngine.alpha(t.liquidGlassBase) / 255f
-            val scale = if (isUltra) 0.78f else 0.86f
-            bodyPaint.color = DynamicPaletteEngine.withAlpha(t.liquidGlassBase, (glassAlpha * scale).coerceIn(0.26f, 0.86f))
+            bodyPaint.color = t.liquidGlassBase
             canvas.drawRoundRect(barRect, radius, radius, bodyPaint)
             canvas.drawRoundRect(barRect, radius, radius, sheenPaint)
 
@@ -643,12 +675,34 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
 
         // 静息指示器：随着透镜抬升渐隐为透明水滴玻璃
         if (lift < 0.99f) {
-            computeLensRect(w, h, lift = lift, out = lensRect)
             val restAlphaFactor = 1f - lift
             val baseColor = t.liquidGlassIndicatorFill
             val fillA = (DynamicPaletteEngine.alpha(baseColor) / 255f) * restAlphaFactor
             indicatorPaint.color = DynamicPaletteEngine.withAlpha(baseColor, fillA)
             canvas.drawRoundRect(lensRect, lensRect.height() / 2f, lensRect.height() / 2f, indicatorPaint)
+        }
+    }
+
+    private fun hasOpticalLens(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        isGlassActive && dockShaderReady && agslShader?.isLensReady == true
+
+    private var glyphMask: BitmapShader? = null
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        glyphMask = null
+    }
+
+    // Build once per layout. Colour changes during a drag do not affect coverage.
+    private fun glyphLayer(): BitmapShader? {
+        glyphMask?.let { return it }
+        val row = itemsRow ?: return null
+        if (row.width <= 0 || row.height <= 0 || activeInk.isEmpty() || Build.VERSION.SDK_INT < 33) return null
+        val bitmap = Bitmap.createBitmap(row.width, row.height, Bitmap.Config.ARGB_8888)
+        row.draw(Canvas(bitmap))
+        return BitmapShader(bitmap, Shader.TileMode.DECAL, Shader.TileMode.DECAL).also {
+            it.setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
+            glyphMask = it
         }
     }
 
@@ -658,46 +712,25 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
         h: Float,
         t: AppThemeTokens,
         lift: Float,
+        mask: BitmapShader?,
+        dockScaleX: Float = 1f,
+        dockScaleY: Float = 1f,
+        translation: Float = 0f,
     ) {
-        computeLensRect(w, h, lift = lift, out = lensRect)
         val indRadius = lensRect.height() / 2f
 
-        // 1. 仅在透镜外部绘制柔和底影（EVEN_ODD 裁剪防污染透明玻璃内部）
-        outerClipPath.reset()
-        outerClipPath.fillType = Path.FillType.EVEN_ODD
-        outerClipPath.addRect(-dpF(24f), -dpF(20f), w + dpF(24f), h + dpF(28f), Path.Direction.CW)
-        outerClipPath.addRoundRect(lensRect, indRadius, indRadius, Path.Direction.CW)
-        canvas.save()
-        canvas.clipPath(outerClipPath)
-        val shadowAlpha = (if (t.isDark) 0.34f else 0.14f) * lift
-        lensShadowPaint.color = DynamicPaletteEngine.withAlpha(0xFF000000.toInt(), shadowAlpha)
-        shadowRect.set(lensRect)
-        shadowRect.offset(0f, dpF(8f) * lift)
-        canvas.drawRoundRect(shadowRect, indRadius, indRadius, lensShadowPaint)
-        canvas.restore()
-
-        // 2. 透镜内图标文字 16% 放大（对齐 prism_ui LensContent）
-        val magnify = 1f + LENS_MAGNIFY_RATIO * lift
-        lensClipPath.reset()
-        lensClipPath.addRoundRect(lensRect, indRadius, indRadius, Path.Direction.CW)
-        canvas.save()
-        canvas.clipPath(lensClipPath)
-        canvas.scale(magnify, magnify, lensRect.centerX(), lensRect.centerY())
-        isDrawingMagnified = true
-        dispatchDraw(canvas)
-        isDrawingMagnified = false
-        canvas.restore()
-
-        // 3. 透镜光学边缘层（API 33+ 使用反向外折 + ultra 红蓝色散着色器）
-        val sharp = sharpBitmap
+        drawGlassShadow(canvas, lensRect, dpF(4f) * lift, (if (t.isDark) 0.17f else 0.065f) * lift)
         val agsl = agslShader
-        val renderedLensAgsl = if (useAgsl && agsl != null && agsl.isLensReady && sharp != null) {
+        val renderedLensAgsl = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            mask != null && agsl != null
+        ) {
+            val position = lensSpring.value.coerceIn(0f, activeInk.lastIndex.toFloat())
+            val left = position.toInt()
+            val right = min(left + 1, activeInk.lastIndex)
+            val ink = DynamicPaletteEngine.blend(activeInk[left], activeInk[right], position - left)
             val runtimeShader = agsl.prepareLensShader(
-                sharpBitmap = sharp,
-                sharpOffsetX = 0f,
-                sharpOffsetY = 0f,
-                sharpScaleX = w / sharp.width.coerceAtLeast(1).toFloat(),
-                sharpScaleY = h / sharp.height.coerceAtLeast(1).toFloat(),
+                barWidth = w,
+                barHeight = h,
                 lensLeft = lensRect.left,
                 lensTop = lensRect.top,
                 lensWidth = lensRect.width(),
@@ -705,11 +738,20 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
                 density = density,
                 isDark = t.isDark,
                 ultra = isUltra,
-                liftAmount = lift * 0.6f,
+                liftAmount = lift,
+                glyphMask = mask,
+                glyphPadding = horizontalInnerPadding(),
+                glyphPitch = (w - horizontalInnerPadding() * 2f) / itemCount,
+                glyphInk = ink,
+                indicator = t.liquidGlassIndicatorFill,
+                scaleX = dockScaleX,
+                scaleY = dockScaleY,
+                translation = translation,
             )
             if (runtimeShader != null) {
                 lensShaderPaint.shader = runtimeShader
-                lensShaderPaint.alpha = (255f * (0.48f * lift)).roundToInt().coerceIn(0, 200)
+                // The shader replaces the row within the lens. Fading the whole
+                // paint would show a second, unscaled label during a pager drag.
                 canvas.drawRoundRect(lensRect, indRadius, indRadius, lensShaderPaint)
                 true
             } else {
@@ -732,8 +774,8 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
         // 透镜清晰高光细环（ultra 稍亮）
         indicatorStrokePaint.strokeWidth = max(1f, density * (if (isUltra) 1.15f else 0.9f))
         indicatorStrokePaint.color = DynamicPaletteEngine.withAlpha(
-            if (t.isDark) 0xFFFFFFFF.toInt() else 0xFFFFFFFF.toInt(),
-            (if (t.isDark) 0.42f else 0.72f) * lift,
+            0xFFFFFFFF.toInt(),
+            (if (renderedLensAgsl) 0.16f else 0.65f) * lift,
         )
         canvas.drawRoundRect(lensRect, indRadius, indRadius, indicatorStrokePaint)
     }
@@ -744,9 +786,9 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
         val cellWidth = usableWidth / itemCount
         val stretch = jellySpring.value
         val growth = dpF(LENS_GROWTH_DP) * 2f * lift
-        val lensBaseWidth = cellWidth + dpF(4f)
+        val lensBaseWidth = cellWidth + if (isGlassActive) 2f * (innerPad - dpF(4f)) else dpF(4f)
         val w = (lensBaseWidth + growth) * (1f + stretch)
-        val h = (barHeight - innerPad * 2f + growth) * (1f - stretch * JELLY_ASPECT)
+        val h = (barHeight - dpF(8f) + growth) * (1f - stretch * JELLY_ASPECT)
         val pos = lensSpring.value.coerceIn(-OVERDRAG_LIMIT, (itemCount - 1) + OVERDRAG_LIMIT)
         val centerX = innerPad + (pos + 0.5f) * cellWidth
         out.set(
@@ -815,6 +857,17 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
         Choreographer.getInstance().postFrameCallback(frameCallback)
     }
 
+    private var glassBottomSpace = 0
+
+    fun setGlassBottomSpace(space: Int) {
+        if (space == glassBottomSpace) return
+        glassBottomSpace = space
+        if (isGlassActive) {
+            applyModeGeometry()
+            requestBackdropRefresh()
+        }
+    }
+
     private fun applyModeGeometry() {
         val t = tokens ?: return
         val params = layoutParams as? MarginLayoutParams
@@ -822,7 +875,7 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
             if (floatingBar) {
                 params.leftMargin = dp(21)
                 params.rightMargin = dp(21)
-                params.bottomMargin = dp(14)
+                params.bottomMargin = if (isGlassActive) glassBottomSpace else dp(14)
                 params.height = dp(62)
             } else {
                 params.leftMargin = 0
@@ -830,13 +883,17 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
                 params.bottomMargin = 0
                 params.height = dp(58)
             }
+            params.marginStart = params.leftMargin
+            params.marginEnd = params.rightMargin
             layoutParams = params
         }
-        // 使用自绘 EVEN_ODD 外阴影，避免系统 outline 阴影被玻璃半透污染
-        elevation = if (!floatingBar && !t.isPureBlack) dp(2).toFloat() else 0f
+        // 使用自绘外阴影，避免系统 outline 阴影被玻璃半透污染
+        elevation = if (!floatingBar) dpF(10f) else 0f
         val rowPad = dp(4)
-        itemsRow?.setPadding(rowPad, rowPad, rowPad, rowPad)
-        background = null
+        val vertical = if (floatingBar) rowPad else 0
+        val side = dockPadding(width.toFloat()).roundToInt()
+        itemsRow?.setPadding(side, vertical, side, vertical)
+        if (floatingBar) background = null else setBackgroundColor(t.appSurface)
     }
 
     private fun updateFallbackBlurLayer() {
@@ -856,27 +913,50 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
         }
     }
 
+    private var lastSlotColors = IntArray(0)
+    private var hasBackdropSample = false
+    private var activeInk = IntArray(0)
+    private var idleInk = IntArray(0)
+
+    private fun updateDockInk(haze: Bitmap) {
+        val palette = tokens ?: return
+        // Reuse the blurred backdrop to avoid reacting to individual letters during scrolling.
+        for (i in slotContainers.indices) {
+            val x = ((i + 0.5f) * haze.width / itemCount).toInt().coerceIn(0, haze.width - 1)
+            val backdrop = backdropBlur.sample(x, haze.height / 2)
+            activeInk[i] = DynamicPaletteEngine.dockInk(palette, backdrop, true)
+            idleInk[i] = DynamicPaletteEngine.dockInk(palette, backdrop, false)
+        }
+        applySlotAppearance()
+    }
+
     private fun applySlotAppearance() {
         val t = tokens ?: return
-        val showIcon = labelMode != AppThemeConfig.NAV_LABEL_TEXT
-        val showLabel = labelMode != AppThemeConfig.NAV_LABEL_ICONS
-        val pos = lensSpring.value
+        if (!floatingBar && dockSelection != selectedIndex) {
+            dockSelection = selectedIndex
+            slotContainers.forEachIndexed { index, slot ->
+                val role = if (index == selectedIndex) AppThemeStylist.ROLE_NAV_ACTIVE else AppThemeStylist.ROLE_NAV_IDLE
+                slot.setTag(R.id.tag_dynamic_surface_role, role)
+                slot.background = AppThemeStylist.createSurfaceDrawable(context, t, role)
+            }
+        }
+        val pos = if (floatingBar) lensSpring.value else selectedIndex.toFloat()
+        val lift = if (isGlassActive) liftSpring.value.coerceIn(0f, 1f) else 0f
+        val optical = lift > 0.01f && hasOpticalLens()
         for (index in slotContainers.indices) {
-            val distance = abs(pos - index).coerceIn(0f, 1f)
-            val focus = 1f - distance
-            val color = DynamicPaletteEngine.blend(t.navTextIdle, t.navTextActive, focus)
-            val icon = slotIcons.getOrNull(index)
-            val label = slotLabels.getOrNull(index)
-            slotContainers[index].background = null
-            icon?.apply {
-                visibility = if (showIcon) View.VISIBLE else View.GONE
-                setColorFilter(color)
+            val focus = 1f - abs(pos - index).coerceIn(0f, 1f)
+            val scale = if (optical) 1f else 1f + LENS_MAGNIFY_RATIO * lift * focus * focus * (3f - 2f * focus)
+            val slot = slotContainers[index]
+            slot.isSelected = index == selectedIndex
+            if (slot.scaleX != scale) {
+                slot.scaleX = scale
+                slot.scaleY = scale
             }
-            label?.apply {
-                visibility = if (showLabel) View.VISIBLE else View.GONE
-                setTextColor(color)
-                textSize = if (showIcon) 10f else 13f
-            }
+            val color = DynamicPaletteEngine.blend(idleInk[index], activeInk[index], if (optical) focus * (1f - lift) else focus)
+            if (lastSlotColors[index] == color) continue
+            lastSlotColors[index] = color
+            slotIcons.getOrNull(index)?.setColorFilter(color)
+            slotLabels.getOrNull(index)?.setTextColor(color)
         }
     }
 
@@ -906,21 +986,15 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
         val source = backdropSourceView ?: return
         if (source.width <= 0 || source.height <= 0 || width <= 0 || height <= 0 || visibility != View.VISIBLE) return
 
-        val sharpDownsample = if (isUltra) SHARP_ULTRA_DOWNSAMPLE else SHARP_STANDARD_DOWNSAMPLE
-        val sharpW = max(16, width / sharpDownsample)
-        val sharpH = max(8, height / sharpDownsample)
-        var sBmp = sharpBitmap
-        var sCvs = sharpCanvas
-        if (sBmp == null || sCvs == null || sBmp.width != sharpW || sBmp.height != sharpH) {
-            sBmp?.recycle()
-            sBmp = Bitmap.createBitmap(sharpW, sharpH, Bitmap.Config.ARGB_8888)
-            sCvs = Canvas(sBmp)
-            sharpBitmap = sBmp
-            sharpCanvas = sCvs
-        }
-
-        val hazeW = max(16, width / HAZE_DOWNSAMPLE)
-        val hazeH = max(8, height / HAZE_DOWNSAMPLE)
+        val optical = useAgsl
+        val hazeStep = GlassDockLayout.hazeStep(density, isUltra)
+        // The lip looks beyond the capsule when pressed. Keep that thin strip
+        // in the same frame as the dock instead of taking a second snapshot.
+        sceneInset = if (optical) dp(14) else 0
+        val sampleWidth = width + sceneInset * 2
+        val sampleHeight = height + sceneInset * 2
+        val hazeW = max(16, width / hazeStep)
+        val hazeH = max(8, height / hazeStep)
         var hBmp = hazeBitmap
         var hCvs = hazeCanvas
         if (hBmp == null || hCvs == null || hBmp.width != hazeW || hBmp.height != hazeH) {
@@ -931,93 +1005,60 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
             hazeCanvas = hCvs
         }
 
+        // Canvas / RenderEffect use only the blurred layer. Draw directly into its small buffer.
+        val sharpStep = if (isUltra) SHARP_ULTRA_DOWNSAMPLE else SHARP_STANDARD_DOWNSAMPLE
+        val sharpW = if (optical) max(16, sampleWidth / sharpStep) else hazeW
+        val sharpH = if (optical) max(8, sampleHeight / sharpStep) else hazeH
+        val sCvs = if (optical) {
+            val current = sharpBitmap
+            if (current == null || current.width != sharpW || current.height != sharpH) {
+                current?.recycle()
+                val bitmap = Bitmap.createBitmap(sharpW, sharpH, Bitmap.Config.ARGB_8888)
+                sharpBitmap = bitmap
+                sharpCanvas = Canvas(bitmap)
+            }
+            requireNotNull(sharpCanvas)
+        } else hCvs
         source.getLocationOnScreen(sourceLocation)
         getLocationOnScreen(selfLocation)
         val offsetX = (sourceLocation[0] - selfLocation[0]).toFloat()
         val offsetY = (sourceLocation[1] - selfLocation[1]).toFloat()
 
+        hasBackdropSample = false
         try {
             sCvs.drawColor(tokens?.appBackground ?: 0xFFFFFFFF.toInt())
             val saveCount = sCvs.save()
-            val invScale = 1f / sharpDownsample.toFloat()
-            sCvs.scale(invScale, invScale)
-            sCvs.translate(offsetX, offsetY)
-            source.draw(sCvs)
-            sCvs.restoreToCount(saveCount)
+            try {
+                sCvs.scale(sharpW.toFloat() / sampleWidth, sharpH.toFloat() / sampleHeight)
+                sCvs.translate(offsetX + sceneInset, offsetY + sceneInset)
+                source.draw(sCvs)
+            } finally {
+                sCvs.restoreToCount(saveCount)
+            }
 
-            // 由清晰图缩小至 1/6 并执行 2 遍快速 Box Blur 模拟 prism_ui 15.6dp 宽雾
-            hCvs.drawBitmap(sBmp, null, android.graphics.Rect(0, 0, hazeW, hazeH), null)
-            applyFastBoxBlur(hBmp, radius = 3)
+            if (optical) {
+                val guardX = (sceneInset * sharpW.toFloat() / sampleWidth).roundToInt()
+                val guardY = (sceneInset * sharpH.toFloat() / sampleHeight).roundToInt()
+                hazeSource.set(guardX, guardY, sharpW - guardX, sharpH - guardY)
+                hazeTarget.set(0, 0, hazeW, hazeH)
+                hCvs.drawBitmap(requireNotNull(sharpBitmap), hazeSource, hazeTarget, samplePaint)
+            }
+            backdropBlur.apply(hBmp, radius = (dpF(12f) / hazeStep).roundToInt().coerceIn(2, 9))
+            hasBackdropSample = true
             behindLuma = sampleFivePointLuma(hBmp)
+            updateDockInk(hBmp)
 
-            if (!useAgsl && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                fallbackBlurImageView.setImageBitmap(hBmp)
+            if (!optical && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                fallbackBlurImageView.visibility = View.VISIBLE
+                if (fallbackBlurImageView.drawable == null ||
+                    (fallbackBlurImageView.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap !== hBmp
+                ) fallbackBlurImageView.setImageBitmap(hBmp)
                 fallbackBlurImageView.invalidate()
             }
-            lastBackdropCaptureMs = SystemClock.uptimeMillis()
-            invalidate()
-        } catch (_: Throwable) {
+        } catch (error: RuntimeException) {
+            android.util.Log.w("PacilGlass", "Dock background capture failed", error)
             fallbackBlurImageView.visibility = View.GONE
         }
-    }
-
-    /**
-     * 快速可分离两遍水平+垂直均值模糊，仅作用于 1/6 降采样小图（~160×28px），单次耗时 < 0.2ms。
-     */
-    private fun applyFastBoxBlur(bitmap: Bitmap, radius: Int) {
-        val w = bitmap.width
-        val h = bitmap.height
-        if (w < 3 || h < 3 || radius < 1) return
-        val total = w * h
-        if (blurWorkPixels.size < total) {
-            blurWorkPixels = IntArray(total)
-            blurTempPixels = IntArray(total)
-        }
-        val src = blurWorkPixels
-        val tmp = blurTempPixels
-        bitmap.getPixels(src, 0, w, 0, 0, w, h)
-        repeat(2) {
-            // 水平
-            for (y in 0 until h) {
-                val rowOff = y * w
-                for (x in 0 until w) {
-                    var r = 0
-                    var g = 0
-                    var b = 0
-                    var count = 0
-                    val x0 = max(0, x - radius)
-                    val x1 = min(w - 1, x + radius)
-                    for (kx in x0..x1) {
-                        val c = src[rowOff + kx]
-                        r += (c ushr 16) and 0xFF
-                        g += (c ushr 8) and 0xFF
-                        b += c and 0xFF
-                        count++
-                    }
-                    tmp[rowOff + x] = (0xFF shl 24) or ((r / count) shl 16) or ((g / count) shl 8) or (b / count)
-                }
-            }
-            // 垂直
-            for (x in 0 until w) {
-                for (y in 0 until h) {
-                    var r = 0
-                    var g = 0
-                    var b = 0
-                    var count = 0
-                    val y0 = max(0, y - radius)
-                    val y1 = min(h - 1, y + radius)
-                    for (ky in y0..y1) {
-                        val c = tmp[ky * w + x]
-                        r += (c ushr 16) and 0xFF
-                        g += (c ushr 8) and 0xFF
-                        b += c and 0xFF
-                        count++
-                    }
-                    src[y * w + x] = (0xFF shl 24) or ((r / count) shl 16) or ((g / count) shl 8) or (b / count)
-                }
-            }
-        }
-        bitmap.setPixels(src, 0, w, 0, 0, w, h)
     }
 
     /**
@@ -1026,25 +1067,20 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
     private fun sampleFivePointLuma(bmp: Bitmap): Float {
         val w = bmp.width
         val h = bmp.height
-        val points = arrayOf(
-            (w * 0.5f).toInt() to (h * 0.5f).toInt(),
-            (w * 0.2f).toInt() to (h * 0.3f).toInt(),
-            (w * 0.8f).toInt() to (h * 0.3f).toInt(),
-            (w * 0.2f).toInt() to (h * 0.7f).toInt(),
-            (w * 0.8f).toInt() to (h * 0.7f).toInt(),
-        )
-        var sum = 0f
-        for ((px, py) in points) {
-            val c = bmp.getPixel(px.coerceIn(0, w - 1), py.coerceIn(0, h - 1))
+        fun luma(x: Float, y: Float): Float {
+            val c = backdropBlur.sample((w * x).toInt(), (h * y).toInt())
             val r = ((c ushr 16) and 0xFF) / 255f
             val g = ((c ushr 8) and 0xFF) / 255f
             val b = (c and 0xFF) / 255f
-            sum += 0.2126f * r + 0.7152f * g + 0.0722f * b
+            return 0.2126f * r + 0.7152f * g + 0.0722f * b
         }
-        return (sum / points.size).coerceIn(0f, 1f)
+        return (luma(0.5f, 0.5f) + luma(0.2f, 0.3f) + luma(0.8f, 0.3f) +
+            luma(0.2f, 0.7f) + luma(0.8f, 0.7f)) / 5f
     }
 
     private fun recycleBackdropBitmaps() {
+        hasBackdropSample = false
+        glyphMask = null
         fallbackBlurImageView.setImageBitmap(null)
         sharpBitmap?.recycle()
         sharpBitmap = null
@@ -1054,16 +1090,16 @@ class LiquidGlassNavBarView @JvmOverloads constructor(
         hazeCanvas = null
     }
 
-    private fun horizontalInnerPadding(): Float = dpF(4f)
+    private fun dockPadding(barWidth: Float): Float =
+        if (isGlassActive) dpF(GlassDockLayout.sidePaddingDp(barWidth / density, itemCount)) else dpF(4f)
+
+    private fun horizontalInnerPadding(): Float = itemsRow?.paddingLeft?.toFloat() ?: dpF(4f)
     private fun dp(value: Int): Int = (density * value).roundToInt()
     private fun dpF(value: Float): Float = density * value
 
     private companion object {
         const val SHARP_STANDARD_DOWNSAMPLE = 3
         const val SHARP_ULTRA_DOWNSAMPLE = 2
-        const val HAZE_DOWNSAMPLE = 6
-        const val BACKDROP_STANDARD_INTERVAL_MS = 40L
-        const val BACKDROP_ULTRA_INTERVAL_MS = 28L
 
         // 直接对齐 prism_ui/lib/navigation_dock.dart 的物理常量
         const val PRESS_GROWTH_RATIO = 1f / 8f

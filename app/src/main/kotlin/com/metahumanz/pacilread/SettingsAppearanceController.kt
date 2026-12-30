@@ -246,6 +246,10 @@ internal class SettingsAppearanceController(
         fun draw(id: Int, mode: String) {
             val fill = DynamicPaletteEngine.glassFill(config.copy(liquidGlassMode = mode),
                 tokens.isDark, tokens.surfaceContainerHighest, tokens.primary)
+            if (config.isLiquidGlassActiveOnNav && mode == config.liquidGlassMode) {
+                activity.findViewById<com.metahumanz.pacilread.ui.LiquidGlassNavBarView>(R.id.bottom_navigation)
+                    ?.previewGlassFill(fill)
+            }
             activity.findViewById<PacilMiniScreenView>(id)
                 .configureThumb(tokens.copy(liquidGlassBase = fill), true, true)
         }

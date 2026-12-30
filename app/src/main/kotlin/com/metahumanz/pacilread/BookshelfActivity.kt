@@ -272,17 +272,6 @@ class BookshelfActivity : ThemedActivity() {
 
     private fun safeTaskLabel(label: String?): String = if (label.isNullOrBlank()) "unnamed" else label
 
-    override fun onBackPressed() {
-        if (bookshelfManagementMode) {
-            setBookshelfManagementMode(false)
-            return
-        }
-        if (homeNavigationController?.onBackPressed() == true) {
-            return
-        }
-        super.onBackPressed()
-    }
-
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         val navigationController = homeNavigationController
         if (navigationController != null && navigationController.handleTouchEvent(event)) {
@@ -514,18 +503,18 @@ class BookshelfActivity : ThemedActivity() {
                     return
                 }
                 ThemeModeHelper.invalidateCache()
-                val tokens = ThemeModeHelper.resolveAppTokens(this@BookshelfActivity)
-                AppThemeStylist.applyToActivity(this@BookshelfActivity, tokens)
-                com.metahumanz.pacilread.ui.EdgeToEdgeHelper.configure(this@BookshelfActivity)
+                applyDynamicThemeToWindow()
                 homeNavigationController?.refreshFromSettings()
                 lastTagStripSignature = ""
                 updateFilterButtonLabels()
+                if (emptyLayout.visibility == View.VISIBLE) updateEmptyState(currentQuery())
                 if (::gridAdapter.isInitialized) gridAdapter.notifyDataSetChanged()
                 if (::listAdapter.isInitialized) listAdapter.notifyDataSetChanged()
             }
         })
         homeNavigationController = HomeNavigationController(this, settingsStore, object : HomeNavigationController.Callback {
             override fun isReadingTimeTrackingEnabled(): Boolean = settingsStore.isReadingTimeTrackingEnabled
+            override fun finishShelfManagement() = setBookshelfManagementMode(false)
 
             override fun onHomePageSelected(page: Int, syncFirst: Boolean) {
                 refreshCurrentHomePage(syncFirst)

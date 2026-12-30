@@ -1,7 +1,6 @@
 package com.metahumanz.pacilread
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
 import android.text.TextUtils
@@ -15,7 +14,9 @@ import com.metahumanz.pacilread.model.BookmarkRecord
 import com.metahumanz.pacilread.stats.ReadingStatsUtils
 import com.metahumanz.pacilread.storage.JsonDatabase
 import com.metahumanz.pacilread.storage.SettingsStore
+import com.metahumanz.pacilread.theme.AppThemeStylist
 import com.metahumanz.pacilread.theme.ThemeModeHelper
+import com.metahumanz.pacilread.ui.HomeControls
 import com.metahumanz.pacilread.ui.LaunchSourceTransition
 import com.metahumanz.pacilread.ui.TransitionMotionModeHelper
 import java.util.Locale
@@ -104,6 +105,7 @@ class HomeBookmarksPanelController(
             setOnClickListener { confirmDeleteBookmark(bookmark) }
         }
         row.addView(texts)
+        HomeControls.bind(activity, deleteButton, AppThemeStylist.ROLE_DANGER_BUTTON, ThemeModeHelper.resolveAppTokens(activity))
         row.addView(deleteButton)
         return row
     }
@@ -131,8 +133,7 @@ class HomeBookmarksPanelController(
     }
 
     private fun confirmDeleteBookmark(bookmark: BookmarkRecord) {
-        AlertDialog.Builder(activity)
-            .setTitle("删除书签")
+        AppPrompt(activity, "删除书签")
             .setMessage("确定删除这个书签吗？")
             .setNegativeButton("取消", null)
             .setPositiveButton("删除") { _, _ ->
@@ -141,7 +142,7 @@ class HomeBookmarksPanelController(
                     activity.runOnUiThread { refreshIfVisible(HomeNavigationController.PAGE_BOOKMARKS) }
                 }
             }
-            .show()
+            .show(destructive = true, platformWhenPlain = true)
     }
 
     private fun showToast(message: String) = AppUiUtils.showToast(activity, message)

@@ -46,11 +46,11 @@ class HomeNavigationResolver(
         else -> "书架"
     }
 
-    fun iconResForPage(page: Int): Int = when (page) {
-        HomeNavigationController.PAGE_STATS -> R.drawable.ic_home_time
-        HomeNavigationController.PAGE_BOOKMARKS -> R.drawable.ic_home_bookmark
-        HomeNavigationController.PAGE_SETTINGS -> R.drawable.ic_home_settings
-        else -> R.drawable.ic_home_bookshelf
+    fun iconResForPage(page: Int, glass: Boolean = false): Int = when (page) {
+        HomeNavigationController.PAGE_STATS -> if (glass) R.drawable.ic_glass_time else R.drawable.ic_home_time
+        HomeNavigationController.PAGE_BOOKMARKS -> if (glass) R.drawable.ic_glass_bookmark else R.drawable.ic_home_bookmark
+        HomeNavigationController.PAGE_SETTINGS -> if (glass) R.drawable.ic_glass_settings else R.drawable.ic_home_settings
+        else -> if (glass) R.drawable.ic_glass_bookshelf else R.drawable.ic_home_bookshelf
     }
 
     private fun isWide(configuration: Configuration): Boolean =
