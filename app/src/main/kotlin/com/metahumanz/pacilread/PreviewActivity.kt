@@ -1,6 +1,6 @@
 package com.metahumanz.pacilread
 
-import android.app.AlertDialog
+import com.metahumanz.pacilread.ui.bindMenu
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
@@ -11,7 +11,6 @@ import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
 import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -213,9 +212,9 @@ class PreviewActivity : ThemedActivity() {
 
     private fun setupPreviewStyleSection() {
         bindingPreviewStyleValues = true
-        previewStyleUiThemeSpinner.adapter = buildSpinnerAdapter(arrayOf("跟随应用", "跟随系统", "浅色", "深色"))
-        previewStyleDoublePageModeSpinner.adapter = buildSpinnerAdapter(ReaderOptionCatalog.DOUBLE_PAGE_MODE_LABELS)
-        previewStyleFontFamilySpinner.adapter = buildSpinnerAdapter(READER_FONT_FAMILY_LABELS)
+        previewStyleUiThemeSpinner.bindMenu(this, arrayOf("跟随应用", "跟随系统", "浅色", "深色"))
+        previewStyleDoublePageModeSpinner.bindMenu(this, ReaderOptionCatalog.DOUBLE_PAGE_MODE_LABELS)
+        previewStyleFontFamilySpinner.bindMenu(this, READER_FONT_FAMILY_LABELS)
         val spinnerListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = applyPreviewStyleControls()
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
@@ -494,7 +493,7 @@ class PreviewActivity : ThemedActivity() {
             setHintTextColor(ThemeModeHelper.resolveColor(this@PreviewActivity, R.color.app_text_secondary))
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-        AlertDialog.Builder(this).setTitle("保存当前主题").setView(input).setNegativeButton("取消", null)
+        AppPrompt(this, "保存当前主题").setView(input).setNegativeButton("取消", null)
             .setPositiveButton("保存") { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isEmpty()) {
@@ -505,7 +504,7 @@ class PreviewActivity : ThemedActivity() {
                     databaseHelper.saveCustomTheme(name, ReaderThemeConfig.export(settingsStore).toString())
                     runOnUiThread(::renderPreviewThemeRows)
                 }
-            }.show()
+            }.show(platformWhenPlain = true)
     }
 
     private fun fontWeightProgress(weight: Int): Int = READER_FONT_WEIGHT_VALUES.indexOf(weight).let { if (it < 0) 1 else it }
@@ -523,9 +522,6 @@ class PreviewActivity : ThemedActivity() {
     }
 
     private fun dp(value: Int): Int = (resources.displayMetrics.density * value).roundToInt()
-
-    private fun buildSpinnerAdapter(items: Array<String>): ArrayAdapter<String> =
-        ArrayAdapter(this, R.layout.item_app_spinner_selected, items).also { it.setDropDownViewResource(R.layout.item_app_spinner_dropdown) }
 
     private fun indexOf(values: Array<String>, target: String, fallback: Int): Int = values.indexOf(target).let { if (it < 0) fallback else it }
     private fun labelForReaderPreset(value: String): String = when (value) { "forest" -> "护眼"; "night" -> "夜航"; else -> "纸控" }

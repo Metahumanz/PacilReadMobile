@@ -2,6 +2,25 @@
 <resources>
     <string name="app_name">PacilRead</string>
     <string name="empty_bookshelf">还没有导入任何书籍</string>
+    <string name="shelf_manage">管理</string>
+    <string name="shelf_done">完成</string>
+    <string name="shelf_manage_action">管理书架</string>
+    <string name="shelf_finish_action">完成管理</string>
+    <string name="shelf_add_action">添加书籍</string>
+    <string name="shelf_filter">筛选</string>
+    <string name="shelf_filter_count">筛选 %1$d</string>
+    <string name="shelf_filter_badge">%1$d</string>
+    <string name="shelf_filter_action">书架筛选</string>
+    <string name="shelf_no_results">没有匹配的书籍</string>
+    <string name="shelf_no_search_hint">试试其他书名、作者或标签。</string>
+    <string name="shelf_no_filter_hint">试试减少筛选条件。</string>
+    <string name="shelf_no_results_hint">试试更换搜索词或减少筛选条件。</string>
+    <string name="shelf_clear_search">清空搜索</string>
+    <string name="shelf_clear_filters">清除筛选</string>
+    <string name="shelf_clear_all">清空搜索并清除筛选</string>
+    <string name="shelf_filter_active">书架筛选，已选 %1$d 项，点按修改，长按清除筛选</string>
+    <string name="preset_apply_action">应用方案「%1$s」</string>
+    <string name="preset_more_action">方案「%1$s」的更多操作</string>
     <string name="empty_bookshelf_hint">导入 TXT、EPUB 或 PDF 后就可以开始阅读。</string>
     <string name="bookshelf_book_tags">标签：%1$s</string>
     <string name="bookshelf_tag_filter">标签 ▾</string>
@@ -13,6 +32,8 @@
     <string name="bookshelf_tag_filter_match_any">匹配任意</string>
     <string name="bookshelf_tag_filter_apply">应用</string>
     <string name="bookshelf_tag_filter_clear">清除标签</string>
+    <string name="reader_save_current_theme">保存当前主题</string>
+    <string name="reader_theme_name">主题名称</string>
     <string name="reader_back">返回</string>
     <string name="reader_toc">目录</string>
     <string name="reader_search">搜索</string>

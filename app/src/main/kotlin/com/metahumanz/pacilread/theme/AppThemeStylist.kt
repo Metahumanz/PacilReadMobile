@@ -16,11 +16,13 @@ import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.Spinner
+import com.metahumanz.pacilread.ui.DropdownAdapter
 import android.widget.Switch
 import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.SwitchCompat
 import com.metahumanz.pacilread.R
+import com.metahumanz.pacilread.ui.HomeControls
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -221,6 +223,7 @@ object AppThemeStylist {
         }
         button.setTextColor(textColor)
         applyElevationIfApplicable(context, button, role, tokens)
+        HomeControls.bind(context, button, role, tokens)
     }
 
     private fun applyRecursive(
@@ -244,6 +247,7 @@ object AppThemeStylist {
         }
 
         when (view) {
+            is Spinner -> (view.adapter as? DropdownAdapter)?.applyTheme(tokens)
             is SwitchCompat -> applySwitchCompatTint(view, tokens)
             is Switch -> applySwitchTint(view, tokens)
             is SeekBar -> applySeekBarTint(view, tokens)
@@ -260,6 +264,7 @@ object AppThemeStylist {
             applyRoleTextColor(view, role, tokens)
         }
 
+        HomeControls.bind(context, view, role, tokens)
         if (view is ViewGroup && view !is Spinner) {
             for (index in 0 until view.childCount) {
                 applyRecursive(context, view.getChildAt(index), tokens, roleMap)
@@ -280,6 +285,7 @@ object AppThemeStylist {
             ROLE_SOFT_BUTTON -> view.setTextColor(tokens.buttonSecondaryText)
             ROLE_OUTLINE_BUTTON, ROLE_OUTLINE_LIGHT_BUTTON -> view.setTextColor(tokens.buttonOutlineText)
             ROLE_BADGE -> view.setTextColor(tokens.badgeText)
+            ROLE_CHIP -> view.setTextColor(tokens.buttonSecondaryText)
         }
     }
 
@@ -330,6 +336,10 @@ object AppThemeStylist {
     }
 
     private fun resolveViewRole(view: View, roleMap: Map<Drawable.ConstantState, String>): String? {
+        // A cover can be any colour. Resolve badge backgrounds and ink together,
+        // even when a themed drawable has a different ConstantState.
+        if (view.id == R.id.text_pin) return ROLE_BADGE
+        if (view.id == R.id.text_type) return ROLE_OUTLINE_BUTTON
         val tagged = view.getTag(R.id.tag_dynamic_surface_role) as? String
         if (tagged != null) return tagged
         val background = view.background ?: return null

@@ -10,7 +10,6 @@ import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.view.Gravity
 import android.view.View
-import android.view.Window
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -23,6 +22,7 @@ import com.metahumanz.pacilread.R
 import com.metahumanz.pacilread.stats.ReadingStatsUtils
 import com.metahumanz.pacilread.storage.SettingsStore
 import com.metahumanz.pacilread.theme.ThemeModeHelper
+import com.metahumanz.pacilread.ui.HomeSheet
 import com.metahumanz.pacilread.ui.PredictiveDialogDismissController
 import com.metahumanz.pacilread.ui.TransitionMotionModeHelper
 import java.io.File
@@ -84,7 +84,8 @@ class AnnualReportExportController(private val activity: Activity) {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
         ))
-        content.addView(title(previewTitle()))
+        val tokens = ThemeModeHelper.resolveAppTokens(activity)
+        if (!tokens.glassPanelsEnabled) content.addView(title(previewTitle()))
 
         val styleRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         val styleRowParams = LinearLayout.LayoutParams(
@@ -159,6 +160,13 @@ class AnnualReportExportController(private val activity: Activity) {
         actionRow.addView(shareButton, actionButtonParams(AppUiUtils.dp(activity, 10)))
         content.addView(actionRow, actionRowParams)
 
+        saveButton.setOnClickListener { saveCurrent() }
+        shareButton.setOnClickListener { shareCurrent() }
+        if (tokens.glassPanelsEnabled) {
+            content.background = null
+            HomeSheet(activity, tokens).present(previewTitle(), scrollView)
+            return
+        }
         val closeButton = actionButton("关闭", false)
         val closeParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -167,8 +175,6 @@ class AnnualReportExportController(private val activity: Activity) {
         content.addView(closeButton, closeParams)
 
         val dialog = AlertDialog.Builder(activity).setView(scrollView).create()
-        saveButton.setOnClickListener { saveCurrent() }
-        shareButton.setOnClickListener { shareCurrent() }
         closeButton.setOnClickListener { dialog.dismiss() }
         applyDialogMotion(dialog)
         dialog.show()

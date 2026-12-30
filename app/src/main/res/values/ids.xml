@@ -6,4 +6,8 @@
     <item name="tag_dynamic_base_bottom_padding" type="id" />
     <item name="tag_dynamic_original_typeface_style" type="id" />
     <item name="tag_dynamic_applied_signature" type="id" />
+    <item name="tag_glass_panel" type="id" />
+    <item name="tag_glass_button" type="id" />
+    <item name="tag_home_control" type="id" />
+    <item name="tag_shelf_filter_count" type="id" />
 </resources>

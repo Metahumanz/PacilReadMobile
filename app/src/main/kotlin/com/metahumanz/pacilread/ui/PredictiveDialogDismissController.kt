@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.os.Build
 import android.view.View
+import android.view.ViewGroup
 import android.view.Window
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
@@ -17,15 +18,15 @@ object PredictiveDialogDismissController {
     private const val MIN_ALPHA = 0.96f
 
     class Registration internal constructor(
-        private val dialog: AlertDialog?,
+        private val dispatcher: OnBackInvokedDispatcher?,
         private val callback: OnBackInvokedCallback?,
     ) {
         private var unregistered = false
 
         fun unregister() {
-            if (unregistered || dialog == null || callback == null) return
+            if (unregistered || dispatcher == null || callback == null) return
             unregistered = true
-            unregisterPredictiveDismiss(dialog, callback)
+            unregisterPredictiveDismiss(dispatcher, callback)
         }
     }
 
@@ -36,22 +37,42 @@ object PredictiveDialogDismissController {
         window: Window?,
         enabled: Boolean,
         dismissSource: LaunchSourceTransition.Source?,
+        cancelOnBack: Boolean = false,
+        onGestureCancelled: (() -> Unit)? = null,
     ): Registration {
         if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || dialog == null || window == null) {
             return Registration(null, null)
         }
         val target = window.decorView
+        val fullscreen = window.attributes.width == ViewGroup.LayoutParams.MATCH_PARENT &&
+            window.attributes.height == ViewGroup.LayoutParams.MATCH_PARENT
         ScreenCornerClipper.apply(target)
+        // A fullscreen dialog only needs rounded corners while it pulls away.
+        if (fullscreen) ScreenCornerClipper.setClipEnabled(target, false)
         target.post {
             target.pivotX = target.width / 2f
             target.pivotY = target.height / 2f
         }
+        return register(dialog.onBackInvokedDispatcher, target, fullscreen, dismissSource, onGestureCancelled) {
+            if (dialog.isShowing) {
+                if (cancelOnBack) dialog.cancel() else dialog.dismiss()
+            }
+        }
+    }
+
+    @androidx.annotation.RequiresApi(34)
+    private fun register(
+        dispatcher: OnBackInvokedDispatcher, target: View, fullscreen: Boolean,
+        dismissSource: LaunchSourceTransition.Source?, onGestureCancelled: (() -> Unit)?,
+        dismiss: () -> Unit,
+    ): Registration {
         val callback = object : OnBackAnimationCallback {
             private var dismissing = false
 
             override fun onBackStarted(backEvent: BackEvent) {
                 if (dismissing) return
                 target.animate().cancel()
+                if (fullscreen) ScreenCornerClipper.setClipEnabled(target, true)
                 applyBackProgress(target, backEvent.progress)
             }
 
@@ -62,12 +83,14 @@ object PredictiveDialogDismissController {
 
             override fun onBackCancelled() {
                 if (dismissing) return
+                onGestureCancelled?.invoke()
                 target.animate()
                     .scaleX(1f)
                     .scaleY(1f)
                     .alpha(1f)
                     .setDuration(180L)
                     .setInterpolator(DecelerateInterpolator())
+                    .withEndAction { if (fullscreen) ScreenCornerClipper.setClipEnabled(target, false) }
                     .start()
             }
 
@@ -75,11 +98,12 @@ object PredictiveDialogDismissController {
                 if (dismissing) return
                 dismissing = true
                 target.animate().cancel()
+                if (fullscreen) ScreenCornerClipper.setClipEnabled(target, true)
                 if (LaunchSourceTransition.animateExitToSource(
                         target,
                         dismissSource,
                         230L,
-                        Runnable { dismissIfShowing(dialog) },
+                        Runnable { dismiss() },
                     )
                 ) return
                 target.animate()
@@ -88,26 +112,22 @@ object PredictiveDialogDismissController {
                     .alpha(0f)
                     .setDuration(130L)
                     .setInterpolator(AccelerateInterpolator())
-                    .withEndAction { dismissIfShowing(dialog) }
+                    .withEndAction { dismiss() }
                     .start()
             }
         }
-        dialog.onBackInvokedDispatcher.registerOnBackInvokedCallback(
+        dispatcher.registerOnBackInvokedCallback(
             OnBackInvokedDispatcher.PRIORITY_DEFAULT,
             callback,
         )
-        return Registration(dialog, callback)
-    }
-
-    private fun dismissIfShowing(dialog: AlertDialog) {
-        if (dialog.isShowing) dialog.dismiss()
+        return Registration(dispatcher, callback)
     }
 
     @SuppressLint("NewApi")
-    private fun unregisterPredictiveDismiss(dialog: AlertDialog?, callback: OnBackInvokedCallback?) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || dialog == null || callback == null) return
+    private fun unregisterPredictiveDismiss(dispatcher: OnBackInvokedDispatcher, callback: OnBackInvokedCallback) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
         try {
-            dialog.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback)
+            dispatcher.unregisterOnBackInvokedCallback(callback)
         } catch (_: IllegalArgumentException) {
         }
     }
