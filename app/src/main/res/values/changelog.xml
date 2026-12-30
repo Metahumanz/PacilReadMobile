@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="changelog_1_5_0_title">v1.5.0 — 书架与主题</string>
+    <string name="changelog_1_5_0_date">2026-12-30</string>
+    <string name="changelog_1_5_0_library">导入与整理</string>
+    <string name="changelog_1_5_0_folder">"  •  导入整个文件夹前可筛选书目，也能按子文件夹添加标签"</string>
+    <string name="changelog_1_5_0_retry">"  •  批量导入分批保存，写入失败时可只重试未保存的书"</string>
+    <string name="changelog_1_5_0_filter">"  •  可按标签、系列和阅读状态筛选。多标签可选「同时包含」或「包含任一」"</string>
+    <string name="changelog_1_5_0_webdav">"  •  修复部分 WebDAV 服务首次备份时无法创建目录的问题"</string>
+    <string name="changelog_1_5_0_appearance">外观与交互</string>
+    <string name="changelog_1_5_0_color">"  •  新增动态配色和主题方案，浅色、深色外观可分别设置"</string>
+    <string name="changelog_1_5_0_glass">"  •  悬浮底栏可开启液态玻璃。关闭或改用全宽停靠可恢复原样，阅读菜单不受影响"</string>
+    <string name="changelog_1_5_0_back">"  •  设置按类别分级，宽屏支持双栏。子页返回时原路退出，支持跟手预览和取消"</string>
+</resources>
