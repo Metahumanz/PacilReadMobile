@@ -297,6 +297,19 @@ internal class SettingsAppearanceController(
         modeSystemBtn?.setOnClickListener { updateConfig { it.copy(themeMode = AppThemeConfig.MODE_SYSTEM) } }
         modeLightBtn?.setOnClickListener { updateConfig { it.copy(themeMode = AppThemeConfig.MODE_LIGHT) } }
         modeDarkBtn?.setOnClickListener { updateConfig { it.copy(themeMode = AppThemeConfig.MODE_DARK) } }
+        activity.findViewById<CheckBox>(R.id.check_classic_icon)?.apply {
+            val launcher = LauncherIcon(activity)
+            isChecked = launcher.isClassic
+            setOnClickListener {
+                try {
+                    launcher.select(isChecked)
+                    AppUiUtils.showToast(activity, "已切换图标，桌面可能稍后刷新")
+                } catch (_: RuntimeException) {
+                    isChecked = launcher.isClassic
+                    AppUiUtils.showToast(activity, "无法切换桌面图标，请稍后重试")
+                }
+            }
+        }
         pureBlackCheck?.setOnCheckedChangeListener { _, checked ->
             if (!binding) updateConfig { it.copy(pureBlack = checked, classicPaletteLocked = if (checked) false else it.classicPaletteLocked) }
         }
