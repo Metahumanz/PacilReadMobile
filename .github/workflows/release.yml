@@ -124,7 +124,12 @@ jobs:
             exit 1
           fi
           "$apksigner_path" verify --verbose "$apk_path"
-          sha256sum "$apk_path" > "$apk_path.sha256"
+          (
+            cd "$(dirname "$apk_path")"
+            apk_name="$(basename "$apk_path")"
+            sha256sum "$apk_name" > "$apk_name.sha256"
+            sha256sum -c "$apk_name.sha256"
+          )
           echo "apk_path=$apk_path" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$apk_path.sha256" >> "$GITHUB_OUTPUT"
 
