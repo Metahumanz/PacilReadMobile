@@ -19,6 +19,9 @@ class SplashActivity : ThemedActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_splash)
+        if (LauncherIcon(this).isClassic) {
+            findViewById<android.widget.ImageView>(R.id.splash_icon).setImageResource(R.mipmap.ic_classic)
+        }
         splashExecutor.execute { removeLegacyLocalSnapshots() }
 
         if (intent.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT != 0) {

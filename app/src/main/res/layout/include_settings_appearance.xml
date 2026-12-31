@@ -175,6 +175,16 @@
             android:minHeight="44dp"
             android:text="深色时使用纯黑背景（OLED）" />
 
+        <CheckBox
+            android:id="@+id/check_classic_icon"
+            style="@style/AppChromeCheckBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:saveEnabled="false"
+            android:minHeight="48dp"
+            android:text="使用经典桌面图标" />
+
         <com.metahumanz.pacilread.ui.SettingsSection
             android:id="@+id/settings_detail_styles"
             android:layout_width="match_parent"
