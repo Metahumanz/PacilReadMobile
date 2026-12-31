@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="changelog_1_5_2_title">v1.5.2 — 桌面图标</string>
+    <string name="changelog_1_5_2_date">2026-12-31</string>
+    <string name="changelog_1_5_2_icons">蓝色书签与经典图标</string>
+    <string name="changelog_1_5_2_switch">"  •  默认使用蓝色书签图标。打开「设置 → 主题与配色 → 使用经典桌面图标」即可切回旧版。"</string>
+    <string name="changelog_1_5_2_refresh">"  •  重启后保留选择，启动页图标同步切换。部分桌面需要稍等片刻才会刷新。"</string>
+
     <string name="changelog_1_5_1_title">v1.5.1 — 阅读统计身份修复</string>
     <string name="changelog_1_5_1_date">2026-12-30</string>
     <string name="changelog_1_5_1_stats">跨端书籍身份与统计</string>
