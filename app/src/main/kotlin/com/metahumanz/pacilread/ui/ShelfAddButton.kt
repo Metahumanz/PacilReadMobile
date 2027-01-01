@@ -23,7 +23,7 @@ internal class ShelfAddButton @JvmOverloads constructor(
     var pressTime = 0L
         private set
     var menu: ShelfAddMenu? = null
-    val glass get() = background is HomeButtonGlass
+    var glass: Boolean = false
 
     // Keyboard, accessibility and touch all go through the same action. Don't
     // create a second popup while the first one is returning to the button.

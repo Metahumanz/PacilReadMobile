@@ -774,6 +774,7 @@ class ReaderContentController(
         views.remoteProgressBanner.alpha = 0f
         views.remoteProgressBanner.translationY = -ui.dp(16).toFloat()
         views.remoteProgressBanner.visibility = View.VISIBLE
+        chrome?.refreshReaderGlassPanels()
         views.remoteProgressBanner.animate()
             .alpha(1f)
             .translationY(0f)

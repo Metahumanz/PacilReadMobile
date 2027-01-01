@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="changelog_1_5_3_title">v1.5.3 — 阅读器与书架界面</string>
+    <string name="changelog_1_5_3_date">2027-01-01</string>
+    <string name="changelog_1_5_3_appearance">外观与交互</string>
+    <string name="changelog_1_5_3_reader">"  •  更新阅读器的顶部工具栏和底部阅读菜单，加入随阅读主题配色的液态玻璃面板。"</string>
+    <string name="changelog_1_5_3_shelf">"  •  液态玻璃模式下，书架的添加和管理按钮共用一个面板，进入管理模式时会收起添加按钮。"</string>
+
     <string name="changelog_1_5_2_title">v1.5.2 — 桌面图标</string>
     <string name="changelog_1_5_2_date">2026-12-31</string>
     <string name="changelog_1_5_2_icons">蓝色书签与经典图标</string>

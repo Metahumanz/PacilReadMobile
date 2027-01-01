@@ -76,6 +76,7 @@ class ReaderStyleController(
         state.currentReaderTextColor = resolvedTextColor
         applyDoublePageVisibility()
         views.readerRoot.setBackgroundColor(palette.backgroundColor)
+        views.readerBackdropLayer.setBackgroundColor(palette.backgroundColor)
         attachedChrome.applyReaderMenuPalette(palette, resolvedTextColor)
         views.pageCurrent.setBackgroundColor(Color.TRANSPARENT)
         views.pageIncoming.setBackgroundColor(Color.TRANSPARENT)
@@ -126,6 +127,7 @@ class ReaderStyleController(
         views.pageBodyIncomingRight.requestLayout()
         attachedChrome.updateSystemBarsVisibility(state.controlsVisible)
         attachedChrome.applyGlassOpacity()
+        attachedChrome.refreshReaderGlassPanels()
         attachedChrome.updateReaderHud(refreshPagingSnapshots = false)
         attachedPaging.invalidateAndWarmPreparedPagingSnapshots()
     }

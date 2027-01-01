@@ -3,6 +3,7 @@ package com.metahumanz.pacilread.reader.modern
 import android.app.Activity
 import android.view.View
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -12,6 +13,7 @@ import com.metahumanz.pacilread.reader.SimulationPageTurnView
 
 class ReaderViewRefs private constructor(activity: Activity) {
     @JvmField val readerRoot: View = activity.findViewById(R.id.reader_root)
+    @JvmField val readerBackdropLayer: View = activity.findViewById(R.id.reader_backdrop_layer)
     @JvmField val menuTopPanel: View = activity.findViewById(R.id.menu_top_panel)
     @JvmField val menuInfoPanel: View = activity.findViewById(R.id.menu_info_panel)
     @JvmField val menuBottomPanel: View = activity.findViewById(R.id.menu_bottom_panel)
@@ -46,7 +48,8 @@ class ReaderViewRefs private constructor(activity: Activity) {
     @JvmField val hudBottomCenter: TextView = activity.findViewById(R.id.text_hud_bottom_center)
     @JvmField val hudBottomRight: TextView = activity.findViewById(R.id.text_hud_bottom_right)
     @JvmField val readerTitle: TextView = activity.findViewById(R.id.text_reader_title)
-    @JvmField val moreButton: Button = activity.findViewById(R.id.button_more)
+    @JvmField val backButton: ImageButton = activity.findViewById(R.id.button_back)
+    @JvmField val moreButton: ImageButton = activity.findViewById(R.id.button_more)
     @JvmField val chapterMeta: TextView = activity.findViewById(R.id.text_chapter_meta)
     @JvmField val pageMeta: TextView = activity.findViewById(R.id.text_page_meta)
     @JvmField val pageTitleCurrent: TextView = activity.findViewById(R.id.text_page_title_current)
