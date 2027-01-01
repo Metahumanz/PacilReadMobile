@@ -10,7 +10,9 @@ import android.graphics.Color
 import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
 import android.transition.ChangeBounds
 import android.transition.Fade
 import android.transition.TransitionManager
@@ -18,6 +20,7 @@ import android.transition.TransitionSet
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.Button
@@ -36,8 +39,10 @@ import com.metahumanz.pacilread.theme.DynamicPaletteEngine
 
 /** Only opt in on home surfaces. Keep the original animator for in-place theme changes. */
 internal object HomeControls {
-    private const val HEADER_BUTTON_DP = 44
-    private const val HEADER_ICON_DP = 22
+    private const val HEADER_PILL_PAD_DP = 3
+    private const val HEADER_CELL_WIDTH_DP = 42
+    private const val HEADER_CELL_HEIGHT_DP = 38
+    private const val HEADER_ICON_DP = 21
 
     private class Original(view: View) {
         val animator = view.stateListAnimator
@@ -47,6 +52,10 @@ internal object HomeControls {
         val background = view.background
         val colors = (view as? TextView)?.textColors
         val oldEnd = (view.layoutParams as? ViewGroup.MarginLayoutParams)?.marginEnd ?: 0
+        val paddingLeft = view.paddingLeft
+        val paddingTop = view.paddingTop
+        val paddingRight = view.paddingRight
+        val paddingBottom = view.paddingBottom
         val lift = ControlLift()
         var icon: IconState? = null
     }
@@ -60,7 +69,8 @@ internal object HomeControls {
         val height = button.layoutParams.height
         val start = button.paddingStart
         val end = button.paddingEnd
-        val header = (button as? ShelfAddButton)?.parent as? ViewGroup
+        val header = generateSequence(button.parent as? ViewGroup) { it.parent as? ViewGroup }
+            .firstOrNull { it.id == R.id.shelf_header }
         val headerTop = header?.paddingTop ?: 0
         val headerEnd = header?.paddingEnd ?: 0
 
@@ -76,15 +86,26 @@ internal object HomeControls {
         // A row's padding clips its own buttons, and the next container can also
         // clip that row. Keep the default clipping in the original theme.
         if (view is ViewGroup) when (view.id) {
-            R.id.shelf_header, R.id.shelf_search_row, R.id.shelf_view_modes,
+            R.id.shelf_header, R.id.shelf_header_actions, R.id.shelf_search_row, R.id.shelf_view_modes,
             R.id.bookshelf_body, R.id.home_stats_content, R.id.layout_reading_stats_content -> {
                 view.clipToPadding = !tokens.glassPanelsEnabled
                 view.clipChildren = !tokens.glassPanelsEnabled
             }
         }
         if (!tokens.glassPanelsEnabled) {
-            restore(view, restoreAppearance = role == null || view is ImageButton)
+            restore(view, restoreAppearance = role == null || view is ImageButton || view.id == R.id.shelf_header_actions)
             if (view.id == R.id.button_shelf_filter && view is Button) shelfFilter(view, glass = false)
+            return
+        }
+        if (view.id == R.id.shelf_header_actions) {
+            view.getTag(R.id.tag_home_control) as? Original ?: Original(view).also {
+                view.setTag(R.id.tag_home_control, it)
+            }
+            val pad = (HEADER_PILL_PAD_DP * view.resources.displayMetrics.density).toInt()
+            view.setPadding(pad, pad, pad, pad)
+            view.elevation = 0f
+            view.background = HomeButtonGlass(tokens, view.resources.displayMetrics.density)
+            view.outlineProvider = ViewOutlineProvider.BACKGROUND
             return
         }
         if (view.id == R.id.container_search || view.id == R.id.shelf_view_modes) {
@@ -116,18 +137,17 @@ internal object HomeControls {
                         view.setTag(R.id.tag_home_control, it)
                     }
                     val density = view.resources.displayMetrics.density
+                    (view as? ShelfAddButton)?.glass = true
+                    sharedGlassCell(view, tokens.textPrimary, spring = false)
                     view.stateListAnimator = null
                     view.translationZ = 0f
-                    view.elevation = 0f
-                    view.backgroundTintList = null
-                    view.background = HomeButtonGlass(tokens, density)
-                    icon(view, R.drawable.ic_action_plus, view.context.getString(R.string.shelf_add_action),
-                        tokens.textPrimary, HEADER_BUTTON_DP, HEADER_ICON_DP)
-                    saved.icon?.insetHeader((6 * density).toInt(), (8 * density).toInt())
+                    icon(view, R.drawable.ic_shelf_add_plus, view.context.getString(R.string.shelf_add_action),
+                        tokens.textPrimary, HEADER_CELL_WIDTH_DP, HEADER_ICON_DP, HEADER_CELL_HEIGHT_DP)
+                    saved.icon?.insetHeader((4 * density).toInt(), (8 * density).toInt())
                     return
                 }
                 R.id.button_header_manage -> {
-                    pill(view, tokens)
+                    sharedGlassCell(view, tokens.textPrimary, spring = true)
                     managementIcon(view)
                     return
                 }
@@ -196,18 +216,18 @@ internal object HomeControls {
 
     /** The same control owns edit and done. Its state survives in-place theme changes. */
     fun setShelfManagement(manage: Button, add: View, enabled: Boolean, fluid: Boolean) {
-        val glass = manage.background is HomeButtonGlass
-        val row = manage.parent as? ViewGroup
-        if (glass && fluid && row != null && row.isLaidOut && row.isShown &&
+        val group = manage.parent as? ViewGroup
+        val header = (group?.parent as? ViewGroup) ?: group
+        val glass = group?.background is HomeButtonGlass || manage.background is HomeButtonGlass
+        if (glass && fluid && header != null && header.isLaidOut && header.isShown &&
             manage.isActivated != enabled && ValueAnimator.areAnimatorsEnabled()) {
-            // Restrict layout animation to the two tools. The changing title and book
-            // selection count must remain readable throughout the transition.
-            // Clear the destination before the check arrives. Reverse the timing on exit.
+            // Restrict layout animation to the fused pill and its two actions.
             val shift = ChangeBounds().addTarget(manage).setDuration(220)
+            if (group != null && group.id == R.id.shelf_header_actions) shift.addTarget(group)
             shift.interpolator = PathInterpolator(.3f, 0f, .15f, 1f)
             val fade = Fade().addTarget(add).setDuration(if (enabled) 85L else 110L)
             if (enabled) shift.startDelay = 52 else fade.startDelay = 120
-            TransitionManager.beginDelayedTransition(row, TransitionSet().addTransition(shift).addTransition(fade))
+            TransitionManager.beginDelayedTransition(header, TransitionSet().addTransition(shift).addTransition(fade))
         }
         manage.isActivated = enabled
         add.isEnabled = !enabled
@@ -219,11 +239,35 @@ internal object HomeControls {
 
     private fun managementIcon(button: Button) {
         val active = button.isActivated
-        val saved = button.getTag(R.id.tag_home_control) as Original
-        setEnd(button, if (active) 0 else saved.oldEnd)
-        icon(button, if (active) R.drawable.ic_filter_selected else R.drawable.ic_shelf_manage,
+        val density = button.resources.displayMetrics.density
+        setEnd(button, if (active) 0 else (2 * density).toInt())
+        icon(
+            button,
+            if (active) R.drawable.ic_filter_selected else R.drawable.ic_shelf_manage,
             button.context.getString(if (active) R.string.shelf_finish_action else R.string.shelf_manage_action),
-            button.currentTextColor, HEADER_BUTTON_DP, HEADER_ICON_DP)
+            button.currentTextColor,
+            if (active) HEADER_CELL_HEIGHT_DP else HEADER_CELL_WIDTH_DP,
+            HEADER_ICON_DP,
+            HEADER_CELL_HEIGHT_DP,
+        )
+    }
+
+    private fun sharedGlassCell(view: Button, ink: Int, spring: Boolean) {
+        if (spring) spring(view)
+        val density = view.resources.displayMetrics.density
+        val mask = GradientDrawable().apply {
+            cornerRadius = (HEADER_CELL_HEIGHT_DP * 0.5f) * density
+            setColor(Color.WHITE)
+        }
+        view.backgroundTintList = null
+        view.elevation = 0f
+        view.background = RippleDrawable(
+            ColorStateList.valueOf(DynamicPaletteEngine.withAlpha(ink, 0.14f)),
+            null,
+            mask,
+        )
+        view.setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(DynamicPaletteEngine.withAlpha(ink, .42f), ink)))
     }
 
     private fun shelfFilter(button: Button, glass: Boolean) {
@@ -252,7 +296,10 @@ internal object HomeControls {
         }
     }
 
-    private fun icon(button: TextView, res: Int, label: String, ink: Int, size: Int, image: Int) {
+    private fun icon(
+        button: TextView, res: Int, label: String, ink: Int,
+        size: Int, image: Int, heightDp: Int = size,
+    ) {
         val saved = button.getTag(R.id.tag_home_control) as Original
         if (saved.icon == null) saved.icon = IconState(button)
         val density = button.resources.displayMetrics.density
@@ -268,7 +315,7 @@ internal object HomeControls {
         }
         if (size > 0) button.layoutParams = button.layoutParams.apply {
             width = (size * density).toInt()
-            height = width
+            height = (heightDp * density).toInt()
         }
     }
 
@@ -345,6 +392,10 @@ internal object HomeControls {
 
     fun restore(view: View, restoreAppearance: Boolean = true) {
         val original = view.getTag(R.id.tag_home_control) as? Original ?: return
+        if (view is ShelfAddButton) view.glass = false
+        if (view.id == R.id.shelf_header_actions) {
+            view.setPadding(original.paddingLeft, original.paddingTop, original.paddingRight, original.paddingBottom)
+        }
         if (view.id == R.id.shelf_view_modes || view.id == R.id.button_header_manage) setEnd(view, original.oldEnd)
         if (restoreAppearance) {
             view.background = original.background

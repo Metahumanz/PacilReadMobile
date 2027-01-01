@@ -21,9 +21,10 @@ internal object GlassPanelShader {
         shader.setFloatUniform("shape", width / density, height / density, radius, density)
         shader.setFloatUniform("tint", Color.red(tint) / 255f, Color.green(tint) / 255f,
             Color.blue(tint) / 255f, Color.alpha(tint) / 255f)
-        val dispersion = if (style.isMenu) 0f else .72f
+        val dispersion = if (style.softBevel) 0f else .72f
         shader.setFloatUniform("material", style.bevel, style.haze, if (ultra) dispersion * 1.5f else dispersion,
             if (dark) 1f else 0f)
+        shader.setFloatUniform("rimScale", style.rimStrength)
     }
 
     // Based on the circular bevel, two scene samples and directional rim in FlClash's
@@ -34,6 +35,7 @@ internal object GlassPanelShader {
         uniform float4 shape;
         uniform float4 tint;
         uniform float4 material;
+        uniform float rimScale;
         uniform float3 pose;
         uniform float4 plate;
         uniform float4 bubble;
@@ -112,7 +114,7 @@ internal object GlassPanelShader {
                 float band = 1. - smoothstep(.72, 2.25, edge);
                 float tail = 1. - smoothstep(.65, 6.7, edge);
                 float inner = smoothstep(.4, 1.8, edge) * (1. - smoothstep(2., 7.5, edge));
-                float rim = material.z == 0. ? .34 : 1.;
+                float rim = rimScale;
                 glass *= 1. - inner * (.032 + .05 * side) * (1. - .84 * shine) * rim;
                 float flash = band * (.24 + .42 * shine) + tail * (.055 + .10 * shine);
                 glass += ((float3(1.) - glass) * flash + float3(.12 * shine * tail)) * rim;

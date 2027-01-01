@@ -49,4 +49,18 @@ class GlassPanelStyleTest {
         assertTrue(GlassPanelStyle.MENU.isMenu && GlassPanelStyle.DROPDOWN.isMenu)
         assertTrue(!GlassPanelStyle.EDIT.isMenu && !GlassPanelStyle.CHROME.isMenu)
     }
+
+    @Test
+    fun readerStyleUsesSoftTranslucentFrostedGlass() {
+        val reader = GlassPanelStyle.READER
+        assertTrue(!reader.isMenu)
+        assertTrue(reader.softBevel)
+        assertTrue(reader.blur >= 12f)
+        assertTrue(reader.haze >= 0.95f)
+        assertTrue(reader.rimStrength > GlassPanelStyle.MENU.rimStrength)
+        assertTrue(reader.rimStrength < GlassPanelStyle.CHROME.rimStrength)
+        assertTrue(reader.radius(20) in 20f..28f)
+        assertTrue(reader.tintOpacity(false, false, 82) < 0.75f)
+        assertTrue(reader.tintOpacity(true, false, 82) < 0.85f)
+    }
 }

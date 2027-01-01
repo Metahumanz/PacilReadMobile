@@ -1,8 +1,10 @@
 package com.metahumanz.pacilread.reader.modern.ui
 
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.SystemClock
 import android.util.TypedValue
@@ -14,6 +16,8 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.SeekBar
 import android.widget.TextView
 import com.metahumanz.pacilread.R
 import com.metahumanz.pacilread.reader.modern.ModernReaderActivity
@@ -27,8 +31,11 @@ import com.metahumanz.pacilread.reader.modern.playback.ReaderAutoPageController
 import com.metahumanz.pacilread.reader.modern.theme.ReaderDisplayModeHelper
 import com.metahumanz.pacilread.reader.modern.theme.ReaderThemePalette
 import com.metahumanz.pacilread.reader.modern.tts.ReaderTtsController
+import com.metahumanz.pacilread.theme.DynamicPaletteEngine
 import com.metahumanz.pacilread.theme.ThemeModeHelper
-import com.metahumanz.pacilread.ui.GlassUiHelper
+import com.metahumanz.pacilread.ui.GlassPanel
+import com.metahumanz.pacilread.ui.GlassPanelStyle
+import com.metahumanz.pacilread.ui.HomeControls
 import com.metahumanz.pacilread.ui.TransitionMotionModeHelper
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -52,6 +59,7 @@ class ReaderChromeController(
         if (!state.controlsVisible && ::paging.isInitialized) paging.schedulePagingSnapshotWarmup()
     }
     private var menuPanelColor = 0xFFF7F0E1.toInt()
+    private var readerBackdropColor = 0xFFF4ECD8.toInt()
     private var menuPanelStrokeColor = 0xFFE3D6C7.toInt()
     private var menuButtonColor = 0xFFF1E8D7.toInt()
     private var menuButtonStrokeColor = 0xFFD8CAB7.toInt()
@@ -249,6 +257,7 @@ class ReaderChromeController(
         palette ?: return
         val tokens = ThemeModeHelper.resolveReaderTokens(activity)
         menuPanelColor = opaqueColor(palette.pageColor)
+        readerBackdropColor = opaqueColor(palette.backgroundColor)
         val darkPanel = isDarkColor(menuPanelColor)
         menuPanelStrokeColor = shiftSurfaceColor(menuPanelColor, if (darkPanel) 0.22f else 0.13f)
         menuButtonColor = shiftSurfaceColor(menuPanelColor, if (darkPanel) 0.08f else 0.04f)
@@ -265,10 +274,76 @@ class ReaderChromeController(
     fun styleReaderMenuButton(button: Button?, active: Boolean) {
         button ?: return
         val tokens = ThemeModeHelper.resolveReaderTokens(activity)
+        val darkPanel = isDarkColor(menuPanelColor)
+        val radiusPx = ui.dp(if (tokens.buttonRadiusDp == 0) 12 else 18).toFloat()
+        val fill = if (active) {
+            menuActiveFillColor
+        } else if (darkPanel) {
+            0x1CFFFFFF
+        } else {
+            DynamicPaletteEngine.withAlpha(blendColors(menuButtonColor, Color.WHITE, 0.44f), 0.72f)
+        }
+        val stroke = if (active) {
+            DynamicPaletteEngine.withAlpha(menuActiveTextColor, 0.22f)
+        } else if (darkPanel) {
+            0x28FFFFFF
+        } else {
+            DynamicPaletteEngine.withAlpha(menuTextColor, 0.12f)
+        }
+        val ink = if (active) menuActiveTextColor else menuButtonTextColor
         button.setTag(R.id.tag_glass_background, false)
-        button.background = createRoundedDrawable(if (active) menuActiveFillColor else menuButtonColor,
-            if (active) menuActiveStrokeColor else menuButtonStrokeColor, ui.dp(tokens.buttonRadiusDp).toFloat())
-        button.setTextColor(if (active) menuActiveTextColor else menuButtonTextColor)
+        button.backgroundTintList = null
+        button.elevation = 0f
+        val surface = createRoundedDrawable(fill, stroke, radiusPx)
+        val mask = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setColor(Color.WHITE)
+        }
+        button.background = RippleDrawable(
+            ColorStateList.valueOf(DynamicPaletteEngine.withAlpha(ink, 0.14f)),
+            surface,
+            mask,
+        )
+        button.setTextColor(ink)
+        HomeControls.spring(button)
+    }
+
+    fun styleReaderMenuIconButton(button: ImageButton?, active: Boolean) {
+        button ?: return
+        val darkPanel = isDarkColor(menuPanelColor)
+        val radiusPx = ui.dp(22).toFloat()
+        val fill = if (active) {
+            menuActiveFillColor
+        } else if (darkPanel) {
+            0x1CFFFFFF
+        } else {
+            DynamicPaletteEngine.withAlpha(blendColors(menuButtonColor, Color.WHITE, 0.44f), 0.72f)
+        }
+        val stroke = if (active) {
+            DynamicPaletteEngine.withAlpha(menuActiveTextColor, 0.22f)
+        } else if (darkPanel) {
+            0x28FFFFFF
+        } else {
+            DynamicPaletteEngine.withAlpha(menuTextColor, 0.12f)
+        }
+        val ink = if (active) menuActiveTextColor else menuButtonTextColor
+        button.setTag(R.id.tag_glass_background, false)
+        button.backgroundTintList = null
+        button.elevation = 0f
+        val surface = createRoundedDrawable(fill, stroke, radiusPx)
+        val mask = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusPx
+            setColor(Color.WHITE)
+        }
+        button.background = RippleDrawable(
+            ColorStateList.valueOf(DynamicPaletteEngine.withAlpha(ink, 0.14f)),
+            surface,
+            mask,
+        )
+        button.imageTintList = ColorStateList.valueOf(ink)
+        HomeControls.spring(button)
     }
 
     fun updateQuickTtsControls() {
@@ -284,10 +359,31 @@ class ReaderChromeController(
     }
 
     fun applyGlassOpacity() {
-        GlassUiHelper.applyToHierarchy(activity, views.menuTopPanel, runtime.settingsStore.glassOpacityPercent)
-        GlassUiHelper.applyToHierarchy(activity, views.quickActionsPanel, runtime.settingsStore.glassOpacityPercent)
-        GlassUiHelper.applyToHierarchy(activity, views.menuInfoPanel, runtime.settingsStore.glassOpacityPercent)
-        GlassUiHelper.applyToHierarchy(activity, views.menuBottomPanel, runtime.settingsStore.glassOpacityPercent)
+        applyReaderMenuSurfaces()
+    }
+
+    fun installReaderPopupGlass(panel: View) {
+        applyReaderMenuPanel(panel)
+    }
+
+    fun removeReaderPopupGlass(panel: View) {
+        GlassPanel.remove(panel)
+    }
+
+    fun refreshReaderGlassPanels() {
+        GlassPanel.refresh(views.menuTopPanel)
+        GlassPanel.refresh(views.quickActionsPanel)
+        GlassPanel.refresh(views.menuInfoPanel)
+        GlassPanel.refresh(views.menuBottomPanel)
+        GlassPanel.refresh(views.remoteProgressBanner)
+    }
+
+    fun releaseGlassPanels() {
+        GlassPanel.remove(views.menuTopPanel)
+        GlassPanel.remove(views.quickActionsPanel)
+        GlassPanel.remove(views.menuInfoPanel)
+        GlassPanel.remove(views.menuBottomPanel)
+        GlassPanel.remove(views.remoteProgressBanner)
     }
 
     fun applyMenuLayoutMode() {
@@ -313,7 +409,13 @@ class ReaderChromeController(
 
     fun setControlsVisible(visible: Boolean) {
         if (visible && ::paging.isInitialized) paging.clearStableSimulationCoverForLiveView()
-        if (visible) { state.pendingTapPagingDelta = 0; applyMenuLayoutMode() } else activity.dismissReaderPopupImmediate()
+        if (visible) {
+            state.pendingTapPagingDelta = 0
+            applyMenuLayoutMode()
+            refreshReaderGlassPanels()
+        } else {
+            activity.dismissReaderPopupImmediate()
+        }
         if (state.controlsVisible == visible) {
             if (visible) { scheduleAutoHide(); views.readerRoot.post(::updateReaderLayoutInsets) } else runtime.mainHandler.removeCallbacks(autoHideRunnable)
             suppressInsetDrivenReflowTemporarily()
@@ -391,12 +493,22 @@ class ReaderChromeController(
     }
 
     private fun applyReaderMenuSurfaces() {
-        applyReaderMenuPanel(views.menuTopPanel); applyReaderMenuPanel(views.quickActionsPanel); applyReaderMenuPanel(views.menuInfoPanel); applyReaderMenuPanel(views.menuBottomPanel)
-        applyReaderMenuHierarchy(views.menuTopPanel); applyReaderMenuHierarchy(views.quickActionsPanel); applyReaderMenuHierarchy(views.menuInfoPanel); applyReaderMenuHierarchy(views.menuBottomPanel)
+        applyReaderMenuPanel(views.menuTopPanel)
+        applyReaderMenuPanel(views.quickActionsPanel)
+        applyReaderMenuPanel(views.menuInfoPanel)
+        applyReaderMenuPanel(views.menuBottomPanel)
+        applyReaderMenuPanel(views.remoteProgressBanner)
+        applyReaderMenuHierarchy(views.menuTopPanel)
+        applyReaderMenuHierarchy(views.quickActionsPanel)
+        applyReaderMenuHierarchy(views.menuInfoPanel)
+        applyReaderMenuHierarchy(views.menuBottomPanel)
+        applyReaderMenuHierarchy(views.remoteProgressBanner)
         styleReaderMenuButton(views.ttsButton, tts?.isActive() == true)
         updateQuickTtsControls()
         styleReaderMenuButton(views.autoPageButton, autoPage?.isActive() == true)
         styleReaderMenuButton(views.themeToggleButton, isDarkReaderUi())
+        styleReaderMenuButton(views.keepLocalProgressButton, false)
+        styleReaderMenuButton(views.jumpRemoteProgressButton, true)
     }
 
     private fun isDarkReaderUi() = ThemeModeHelper.MODE_DARK == ThemeModeHelper.getResolvedReaderBucket(activity)
@@ -404,20 +516,51 @@ class ReaderChromeController(
     private fun applyReaderMenuPanel(panel: View?) {
         panel ?: return
         val tokens = ThemeModeHelper.resolveReaderTokens(activity)
+        val darkPanel = isDarkColor(menuPanelColor)
+        val ultra = tokens.liquidGlassMode == com.metahumanz.pacilread.theme.AppThemeConfig.LIQUID_ULTRA
+        val radiusDp = GlassPanelStyle.READER.radius(tokens.cardRadiusDp)
+        val fallbackTint = DynamicPaletteEngine.withAlpha(
+            menuPanelColor,
+            GlassPanelStyle.READER.tintOpacity(darkPanel, ultra, tokens.glassOpacityPercent),
+        )
+        val fallbackStroke = DynamicPaletteEngine.withAlpha(
+            if (darkPanel) Color.WHITE else Color.BLACK,
+            if (darkPanel) 0.18f else 0.10f,
+        )
         panel.setTag(R.id.tag_glass_background, false)
-        panel.background = createRoundedDrawable(menuPanelColor, menuPanelStrokeColor, ui.dp(tokens.cardRadiusDp).toFloat())
+        panel.background = createRoundedDrawable(fallbackTint, fallbackStroke, ui.dp(radiusDp.roundToInt()).toFloat())
+        GlassPanel.install(
+            activity = activity,
+            panel = panel,
+            tokens = tokens,
+            style = GlassPanelStyle.READER,
+            underlay = views.readerBackdropLayer,
+            surfaceTint = menuPanelColor,
+            backdropColor = readerBackdropColor,
+            isDarkOverride = darkPanel,
+            alwaysEnable = true,
+        )
     }
 
     private fun applyReaderMenuHierarchy(view: View?) {
         view ?: return
         when (view) {
+            is ImageButton -> styleReaderMenuIconButton(view, false)
             is Button -> styleReaderMenuButton(view, false)
+            is SeekBar -> {
+                val activeList = ColorStateList.valueOf(menuActiveFillColor)
+                view.progressTintList = activeList
+                view.thumbTintList = activeList
+                view.progressBackgroundTintList = ColorStateList.valueOf(
+                    DynamicPaletteEngine.withAlpha(menuTextColor, 0.22f),
+                )
+            }
             is TextView -> view.setTextColor(if (isMutedMenuText(view)) menuMutedTextColor else menuTextColor)
         }
         if (view is ViewGroup) for (index in 0 until view.childCount) applyReaderMenuHierarchy(view.getChildAt(index))
     }
 
-    private fun isMutedMenuText(view: View) = view.id == R.id.text_page_meta
+    private fun isMutedMenuText(view: View) = view.id == R.id.text_page_meta || view.id == R.id.text_remote_progress_detail
     private fun createRoundedDrawable(fillColor: Int, strokeColor: Int, radiusPx: Float) = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE; setColor(fillColor); cornerRadius = radiusPx; setStroke(max(1, ui.dp(1)), strokeColor)
     }

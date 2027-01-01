@@ -21,9 +21,13 @@ internal object GlassPanel {
     fun install(
         activity: Activity, panel: View, tokens: AppThemeTokens,
         style: GlassPanelStyle, underlay: View? = null,
+        surfaceTint: Int? = null,
+        backdropColor: Int? = null,
+        isDarkOverride: Boolean? = null,
+        alwaysEnable: Boolean = false,
     ) {
         remove(panel)
-        if (!tokens.glassPanelsEnabled) return
+        if (!alwaysEnable && !tokens.glassPanelsEnabled) return
         val page = underlay ?: activity.findViewById<View>(R.id.page_container)
             ?: activity.findViewById<View>(R.id.settings_pages)
             ?: activity.findViewById<View>(android.R.id.content) ?: return
@@ -33,7 +37,7 @@ internal object GlassPanel {
             if (ancestor === page) return
             ancestor = ancestor.parent as? View
         }
-        Binding(panel, page, tokens, style).attach()
+        Binding(panel, page, tokens, style, surfaceTint, backdropColor, isDarkOverride).attach()
     }
 
     fun dropdown(activity: Activity, parent: ViewGroup, tokens: AppThemeTokens, anchor: View? = null) {
@@ -59,15 +63,20 @@ internal object GlassPanel {
         private val page: View,
         private val tokens: AppThemeTokens,
         private val style: GlassPanelStyle,
+        surfaceTint: Int?,
+        backdropColor: Int?,
+        isDarkOverride: Boolean?,
     ) : View.OnLayoutChangeListener, View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
         private val density = panel.resources.displayMetrics.density
         private val radius = style.radius(tokens.cardRadiusDp)
         private val ultra = tokens.liquidGlassMode == AppThemeConfig.LIQUID_ULTRA
-        private val base = if (style.isMenu)
+        private val dark = isDarkOverride ?: tokens.isDark
+        private val base = surfaceTint ?: if (style.isMenu)
             DynamicPaletteEngine.blend(tokens.appSurfaceRaised, tokens.liquidGlassBase, .12f)
         else tokens.liquidGlassBase
+        private val fillBackdrop = backdropColor ?: tokens.appBackground
         private val tint = DynamicPaletteEngine.withAlpha(base,
-            style.tintOpacity(tokens.isDark, ultra, tokens.glassOpacityPercent))
+            style.tintOpacity(dark, ultra, tokens.glassOpacityPercent))
         private val original = panel.background
         private val clip = panel.clipToOutline
         private val blur = BackdropBlur()
@@ -150,7 +159,7 @@ internal object GlassPanel {
             val sharp = buffer.sharp
             val soft = buffer.soft
             val canvas = buffer.canvas
-            canvas.drawColor(tokens.appBackground)
+            canvas.drawColor(fillBackdrop)
             val save = canvas.save()
             try {
                 canvas.scale(sharp.width.toFloat() / capture.widthPx, sharp.height.toFloat() / capture.heightPx)
@@ -160,7 +169,11 @@ internal object GlassPanel {
                 // A hardware-only cover cannot be drawn into a software bitmap.
                 panel.background = original ?: GradientDrawable().apply {
                     cornerRadius = radius * density
-                    setColor(tokens.appSurface)
+                    setColor(tint)
+                    setStroke(1, DynamicPaletteEngine.withAlpha(
+                        if (dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt(),
+                        if (dark) .18f else .10f,
+                    ))
                 }
                 surface = null
                 return
@@ -171,7 +184,7 @@ internal object GlassPanel {
             buffer.hazeCanvas.drawBitmap(sharp, null, buffer.target, filter)
             blur.apply(soft, buffer.blurRadius)
             if (surface == null || panel.background !== surface) {
-                surface = GlassPanelDrawable(style, radius, tint, tokens.isDark, ultra, density,
+                surface = GlassPanelDrawable(style, radius, tint, dark, ultra, density,
                     w.toFloat(), h.toFloat(), capture, sharp, soft, panel.isHardwareAccelerated)
                 panel.background = surface
                 panel.clipToOutline = panel !is ShelfAddMenu

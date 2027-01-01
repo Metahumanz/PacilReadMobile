@@ -11,9 +11,17 @@ internal enum class GlassPanelStyle(
     CHROME(8f, 15f, .93f, .43f),
     EDIT(12f, 12f, .94f, .62f),
     MENU(12f, 8f, .99f, .75f),
-    DROPDOWN(15f, 9f, .99f, .72f);
+    DROPDOWN(15f, 9f, .99f, .72f),
+    READER(14f, 11f, .97f, .66f);
 
     val isMenu: Boolean get() = this == MENU || this == DROPDOWN
+    val softBevel: Boolean get() = isMenu || this == READER
+    val rimStrength: Float
+        get() = when {
+            isMenu -> .34f
+            this == READER -> .62f
+            else -> 1f
+        }
 
     fun tintOpacity(dark: Boolean, ultra: Boolean, opacityPercent: Int): Float =
         (cover + (if (dark) .09f else 0f) - (if (ultra) .05f else 0f) +
@@ -24,6 +32,7 @@ internal enum class GlassPanelStyle(
         EDIT -> 28f
         MENU -> 24f
         DROPDOWN -> DROPDOWN_RADIUS_DP
+        READER -> (card + 4).coerceIn(20, 28).toFloat()
     }
 
     companion object {

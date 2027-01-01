@@ -5,6 +5,11 @@
     android:layout_height="match_parent"
     android:background="@android:color/black">
 
+    <FrameLayout
+        android:id="@+id/reader_backdrop_layer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
     <ImageView
         android:id="@+id/reader_background_image"
         android:layout_width="match_parent"
@@ -240,6 +245,7 @@
             android:layout_gravity="start"
             android:visibility="gone" />
     </FrameLayout>
+    </FrameLayout>
 
     <LinearLayout
         android:id="@+id/remote_progress_banner"
@@ -390,16 +396,22 @@
         android:background="@drawable/bg_reader_menu_panel_solid"
         android:elevation="8dp"
         android:orientation="vertical"
-        android:padding="4dp">
+        android:padding="8dp">
 
         <Button
             android:id="@+id/button_quick_tts_toggle"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
-            android:layout_marginTop="4dp"
             android:background="@drawable/bg_reader_menu_button_solid"
             android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:includeFontPadding="false"
             android:minWidth="0dp"
+            android:minHeight="40dp"
+            android:paddingLeft="12dp"
+            android:paddingTop="0dp"
+            android:paddingRight="12dp"
+            android:paddingBottom="0dp"
             android:text="@string/tts_pause"
             android:textAllCaps="false"
             android:textColor="?attr/themeColorReaderMenuButtonText"
@@ -410,10 +422,17 @@
             android:id="@+id/button_quick_tts_stop"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="6dp"
             android:background="@drawable/bg_reader_menu_button_solid"
             android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:includeFontPadding="false"
             android:minWidth="0dp"
+            android:minHeight="40dp"
+            android:paddingLeft="12dp"
+            android:paddingTop="0dp"
+            android:paddingRight="12dp"
+            android:paddingBottom="0dp"
             android:text="@string/tts_stop"
             android:textAllCaps="false"
             android:textColor="?attr/themeColorReaderMenuButtonText"
@@ -492,7 +511,10 @@
         android:background="@drawable/bg_reader_menu_panel_solid"
         android:elevation="10dp"
         android:orientation="vertical"
-        android:padding="14dp"
+        android:paddingLeft="12dp"
+        android:paddingTop="10dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="10dp"
         android:visibility="gone">
 
         <LinearLayout
@@ -501,60 +523,46 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <Button
+            <ImageButton
                 android:id="@+id/button_back"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:background="@drawable/bg_reader_menu_button_solid"
-                android:fontFamily="sans-serif-medium"
-                android:minHeight="44dp"
-                android:minWidth="0dp"
-                android:paddingLeft="16dp"
-                android:paddingTop="10dp"
-                android:paddingRight="16dp"
-                android:paddingBottom="10dp"
-                android:text="@string/reader_back"
-                android:textAllCaps="false"
-                android:textColor="?attr/themeColorReaderMenuButtonText"
-                android:textSize="12sp" />
+                android:contentDescription="@string/reader_back"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_reader_back" />
 
-            <LinearLayout
+            <TextView
+                android:id="@+id/text_reader_title"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="12dp"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="10dp"
                 android:layout_weight="1"
-                android:orientation="vertical">
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:ellipsize="end"
+                android:gravity="start|center_vertical"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:minHeight="44dp"
+                android:paddingLeft="4dp"
+                android:paddingTop="0dp"
+                android:paddingRight="4dp"
+                android:paddingBottom="0dp"
+                android:textColor="?attr/themeColorReaderMenuText"
+                android:textSize="15sp"
+                android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/text_reader_title"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:minHeight="36dp"
-                    android:paddingLeft="4dp"
-                    android:paddingTop="6dp"
-                    android:paddingRight="4dp"
-                    android:paddingBottom="6dp"
-                    android:textColor="?attr/themeColorReaderMenuText"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <Button
+            <ImageButton
                 android:id="@+id/button_more"
                 android:layout_width="44dp"
                 android:layout_height="44dp"
                 android:background="@drawable/bg_reader_menu_button_solid"
-                android:fontFamily="sans-serif-medium"
-                android:gravity="center"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:text="☰"
-                android:textAllCaps="false"
-                android:textColor="?attr/themeColorReaderMenuButtonText"
-                android:textSize="12sp" />
+                android:contentDescription="更多功能"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_home_menu" />
         </LinearLayout>
 
         <HorizontalScrollView
@@ -575,127 +583,141 @@
                 <Button
                     android:id="@+id/button_search"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="40dp"
                     android:layout_marginEnd="8dp"
                     android:background="@drawable/bg_reader_menu_button_solid"
                     android:fontFamily="sans-serif-medium"
-                    android:minHeight="44dp"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:minHeight="40dp"
                     android:minWidth="0dp"
-                    android:paddingLeft="16dp"
-                    android:paddingTop="10dp"
-                    android:paddingRight="16dp"
-                    android:paddingBottom="10dp"
+                    android:paddingLeft="14dp"
+                    android:paddingTop="0dp"
+                    android:paddingRight="14dp"
+                    android:paddingBottom="0dp"
                     android:text="@string/reader_search"
                     android:textAllCaps="false"
                     android:textColor="?attr/themeColorReaderMenuButtonText"
-                    android:textSize="12sp" />
+                    android:textSize="13sp" />
 
                 <Button
                     android:id="@+id/button_rules"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="40dp"
                     android:layout_marginEnd="8dp"
                     android:background="@drawable/bg_reader_menu_button_solid"
                     android:fontFamily="sans-serif-medium"
-                    android:minHeight="44dp"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:minHeight="40dp"
                     android:minWidth="0dp"
-                    android:paddingLeft="16dp"
-                    android:paddingTop="10dp"
-                    android:paddingRight="16dp"
-                    android:paddingBottom="10dp"
+                    android:paddingLeft="14dp"
+                    android:paddingTop="0dp"
+                    android:paddingRight="14dp"
+                    android:paddingBottom="0dp"
                     android:text="替换"
                     android:textAllCaps="false"
                     android:textColor="?attr/themeColorReaderMenuButtonText"
-                    android:textSize="12sp" />
+                    android:textSize="13sp" />
 
                 <Button
                     android:id="@+id/button_style"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="40dp"
                     android:layout_marginEnd="8dp"
                     android:background="@drawable/bg_reader_menu_button_solid"
                     android:fontFamily="sans-serif-medium"
-                    android:minHeight="44dp"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:minHeight="40dp"
                     android:minWidth="0dp"
-                    android:paddingLeft="16dp"
-                    android:paddingTop="10dp"
-                    android:paddingRight="16dp"
-                    android:paddingBottom="10dp"
+                    android:paddingLeft="14dp"
+                    android:paddingTop="0dp"
+                    android:paddingRight="14dp"
+                    android:paddingBottom="0dp"
                     android:text="@string/reader_style"
                     android:textAllCaps="false"
                     android:textColor="?attr/themeColorReaderMenuButtonText"
-                    android:textSize="12sp" />
+                    android:textSize="13sp" />
 
                 <Button
                     android:id="@+id/button_auto_page"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="40dp"
                     android:layout_marginEnd="8dp"
                     android:background="@drawable/bg_reader_menu_button_solid"
                     android:fontFamily="sans-serif-medium"
-                    android:minHeight="44dp"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:minHeight="40dp"
                     android:minWidth="0dp"
-                    android:paddingLeft="16dp"
-                    android:paddingTop="10dp"
-                    android:paddingRight="16dp"
-                    android:paddingBottom="10dp"
+                    android:paddingLeft="14dp"
+                    android:paddingTop="0dp"
+                    android:paddingRight="14dp"
+                    android:paddingBottom="0dp"
                     android:text="翻页"
                     android:textAllCaps="false"
                     android:textColor="?attr/themeColorReaderMenuButtonText"
-                    android:textSize="12sp" />
+                    android:textSize="13sp" />
 
                 <Button
                     android:id="@+id/button_tts"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="40dp"
                     android:layout_marginEnd="8dp"
                     android:background="@drawable/bg_reader_menu_button_solid"
                     android:fontFamily="sans-serif-medium"
-                    android:minHeight="44dp"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:minHeight="40dp"
                     android:minWidth="0dp"
-                    android:paddingLeft="16dp"
-                    android:paddingTop="10dp"
-                    android:paddingRight="16dp"
-                    android:paddingBottom="10dp"
+                    android:paddingLeft="14dp"
+                    android:paddingTop="0dp"
+                    android:paddingRight="14dp"
+                    android:paddingBottom="0dp"
                     android:text="@string/reader_tts"
                     android:textAllCaps="false"
                     android:textColor="?attr/themeColorReaderMenuButtonText"
-                    android:textSize="12sp" />
+                    android:textSize="13sp" />
 
                 <Button
                     android:id="@+id/button_bookmark"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="40dp"
                     android:layout_marginEnd="8dp"
                     android:background="@drawable/bg_reader_menu_button_solid"
                     android:fontFamily="sans-serif-medium"
-                    android:minHeight="44dp"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:minHeight="40dp"
                     android:minWidth="0dp"
-                    android:paddingLeft="16dp"
-                    android:paddingTop="10dp"
-                    android:paddingRight="16dp"
-                    android:paddingBottom="10dp"
+                    android:paddingLeft="14dp"
+                    android:paddingTop="0dp"
+                    android:paddingRight="14dp"
+                    android:paddingBottom="0dp"
                     android:text="书签"
                     android:textAllCaps="false"
                     android:textColor="?attr/themeColorReaderMenuButtonText"
-                    android:textSize="12sp" />
+                    android:textSize="13sp" />
 
                 <Button
                     android:id="@+id/button_theme_toggle"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="40dp"
                     android:background="@drawable/bg_reader_menu_button_solid"
                     android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
                     android:minHeight="40dp"
                     android:minWidth="0dp"
                     android:paddingLeft="14dp"
-                    android:paddingTop="8dp"
+                    android:paddingTop="0dp"
                     android:paddingRight="14dp"
-                    android:paddingBottom="8dp"
+                    android:paddingBottom="0dp"
                     android:text="明暗"
                     android:textAllCaps="false"
                     android:textColor="?attr/themeColorReaderMenuButtonText"
-                    android:textSize="12sp"
+                    android:textSize="13sp"
                     android:visibility="gone" />
             </LinearLayout>
         </HorizontalScrollView>
@@ -711,7 +733,7 @@
         android:layout_marginRight="10dp"
         android:layout_marginBottom="148dp"
         android:background="@drawable/bg_reader_menu_panel_solid"
-        android:elevation="8dp"
+        android:elevation="10dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingLeft="12dp"
@@ -723,19 +745,21 @@
         <Button
             android:id="@+id/button_toc"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="40dp"
             android:background="@drawable/bg_reader_menu_button_solid"
             android:fontFamily="sans-serif-medium"
-            android:minHeight="44dp"
-            android:minWidth="0dp"
-            android:paddingLeft="16dp"
-            android:paddingTop="10dp"
-            android:paddingRight="16dp"
-            android:paddingBottom="10dp"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:minHeight="40dp"
+            android:minWidth="74dp"
+            android:paddingLeft="12dp"
+            android:paddingTop="0dp"
+            android:paddingRight="12dp"
+            android:paddingBottom="0dp"
             android:text="@string/reader_toc"
             android:textAllCaps="false"
             android:textColor="?attr/themeColorReaderMenuButtonText"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -774,19 +798,21 @@
         <Button
             android:id="@+id/button_reader_options"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_height="40dp"
             android:background="@drawable/bg_reader_menu_button_solid"
             android:fontFamily="sans-serif-medium"
-            android:minHeight="44dp"
-            android:minWidth="0dp"
-            android:paddingLeft="16dp"
-            android:paddingTop="10dp"
-            android:paddingRight="16dp"
-            android:paddingBottom="10dp"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:minHeight="40dp"
+            android:minWidth="74dp"
+            android:paddingLeft="12dp"
+            android:paddingTop="0dp"
+            android:paddingRight="12dp"
+            android:paddingBottom="0dp"
             android:text="设置"
             android:textAllCaps="false"
             android:textColor="?attr/themeColorReaderMenuButtonText"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -800,7 +826,10 @@
         android:background="@drawable/bg_reader_menu_panel_solid"
         android:elevation="10dp"
         android:orientation="vertical"
-        android:padding="14dp"
+        android:paddingLeft="12dp"
+        android:paddingTop="10dp"
+        android:paddingRight="12dp"
+        android:paddingBottom="10dp"
         android:visibility="gone">
 
         <LinearLayout
@@ -812,20 +841,22 @@
             <Button
                 android:id="@+id/button_prev_chapter"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="40dp"
                 android:layout_marginEnd="10dp"
                 android:background="@drawable/bg_reader_menu_button_solid"
                 android:fontFamily="sans-serif-medium"
-                android:minHeight="44dp"
-                android:minWidth="0dp"
-                android:paddingLeft="16dp"
-                android:paddingTop="10dp"
-                android:paddingRight="16dp"
-                android:paddingBottom="10dp"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:minHeight="40dp"
+                android:minWidth="74dp"
+                android:paddingLeft="12dp"
+                android:paddingTop="0dp"
+                android:paddingRight="12dp"
+                android:paddingBottom="0dp"
                 android:text="上一章"
                 android:textAllCaps="false"
                 android:textColor="?attr/themeColorReaderMenuButtonText"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
 
             <SeekBar
                 android:id="@+id/seek_reader_progress"
@@ -837,20 +868,22 @@
             <Button
                 android:id="@+id/button_next_chapter"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="40dp"
                 android:layout_marginStart="10dp"
                 android:background="@drawable/bg_reader_menu_button_solid"
                 android:fontFamily="sans-serif-medium"
-                android:minHeight="44dp"
-                android:minWidth="0dp"
-                android:paddingLeft="16dp"
-                android:paddingTop="10dp"
-                android:paddingRight="16dp"
-                android:paddingBottom="10dp"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:minHeight="40dp"
+                android:minWidth="74dp"
+                android:paddingLeft="12dp"
+                android:paddingTop="0dp"
+                android:paddingRight="12dp"
+                android:paddingBottom="0dp"
                 android:text="下一章"
                 android:textAllCaps="false"
                 android:textColor="?attr/themeColorReaderMenuButtonText"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>
 

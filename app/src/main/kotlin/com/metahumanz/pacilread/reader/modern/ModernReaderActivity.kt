@@ -244,6 +244,9 @@ open class ModernReaderActivity : ThemedReaderActivity() {
 
     override fun onDestroy() {
         readerDestroyed = true
+        if (::chrome.isInitialized) {
+            chrome.releaseGlassPanels()
+        }
         if (::content.isInitialized) {
             content.releasePendingRemoteProgressSuggestion()
         }
@@ -597,7 +600,7 @@ open class ModernReaderActivity : ThemedReaderActivity() {
         filter.addAction(Intent.ACTION_BATTERY_CHANGED)
         registerReceiver(receiver, filter)
 
-        findViewById<View>(R.id.button_back).setOnClickListener {
+        views.backButton.setOnClickListener {
             tts.stopTts()
             finishReaderActivity()
         }
@@ -660,17 +663,20 @@ open class ModernReaderActivity : ThemedReaderActivity() {
             val pad = ui.dp(10)
             val gap = ui.dp(8)
             val btnPadH = ui.dp(14)
-            val btnPadV = ui.dp(8)
-            val rowHeight = ui.dp(40) + btnPadV * 2
+            val rowHeight = ui.dp(40)
 
             val scrollView = ScrollView(this)
             scrollView.clipToPadding = false
+            scrollView.clipChildren = false
             scrollView.isVerticalScrollBarEnabled = false
+            val outerPad = ui.dp(6)
+            scrollView.setPadding(outerPad, outerPad, outerPad, outerPad)
 
             val popupContent = LinearLayout(this)
             popupContent.orientation = LinearLayout.VERTICAL
-            popupContent.setBackgroundResource(R.drawable.bg_reader_popup_menu)
+            popupContent.elevation = ui.dp(10).toFloat()
             popupContent.setPadding(pad, pad, pad, pad)
+            chrome.installReaderPopupGlass(popupContent)
             scrollView.addView(popupContent)
 
             val popupWindow = PopupWindow(
@@ -684,6 +690,7 @@ open class ModernReaderActivity : ThemedReaderActivity() {
             )
             popupWindow.isOutsideTouchable = false
             popupWindow.setOnDismissListener {
+                chrome.removeReaderPopupGlass(popupContent)
                 views.moreButton.animate().rotation(0f).setDuration(200).start()
                 readerPopupDismissingByCode = false
                 readerPopupWindow = null
@@ -713,11 +720,15 @@ open class ModernReaderActivity : ThemedReaderActivity() {
                     val item = rows[r][c]
                     val btn = Button(this)
                     btn.text = item
+                    btn.textSize = 13f
                     btn.isAllCaps = false
-                    btn.minHeight = ui.dp(40)
-                    btn.minWidth = 0
-                    btn.setPadding(btnPadH, btnPadV, btnPadH, btnPadV)
-                    chrome.styleReaderMenuButton(btn, false)
+                    btn.includeFontPadding = false
+                    btn.gravity = Gravity.CENTER
+                    btn.minHeight = rowHeight
+                    btn.minWidth = ui.dp(76)
+                    btn.setPadding(btnPadH, 0, btnPadH, 0)
+                    val active = (item == "听书" && tts.isActive()) || (item == "翻页" && autoPage.isActive())
+                    chrome.styleReaderMenuButton(btn, active)
                     btn.setOnClickListener { itemView ->
                         val itemSource = LaunchSourceTransition.captureSource(itemView)
                         animatePopupWaterfallClose(popupWindow) {
@@ -729,7 +740,7 @@ open class ModernReaderActivity : ThemedReaderActivity() {
 
                     val btnLp = LinearLayout.LayoutParams(
                         0,
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        rowHeight,
                         1f,
                     )
                     if (c > 0) {
@@ -739,7 +750,7 @@ open class ModernReaderActivity : ThemedReaderActivity() {
                 }
             }
 
-            popupWindow.showAsDropDown(views.moreButton, 0, 0, Gravity.END)
+            popupWindow.showAsDropDown(views.moreButton, outerPad, ui.dp(12), Gravity.END)
             animatePopupWaterfallOpen(popupContent, rowLayouts, rowHeight)
         }
         views.readerTitle.setOnClickListener { v -> openReadingStatsForCurrentBook(v) }
