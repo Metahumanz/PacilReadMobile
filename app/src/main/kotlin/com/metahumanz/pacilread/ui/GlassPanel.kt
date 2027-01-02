@@ -25,6 +25,8 @@ internal object GlassPanel {
         backdropColor: Int? = null,
         isDarkOverride: Boolean? = null,
         alwaysEnable: Boolean = false,
+        ultraOverride: Boolean? = null,
+        opacityOverride: Int? = null,
     ) {
         remove(panel)
         if (!alwaysEnable && !tokens.glassPanelsEnabled) return
@@ -37,16 +39,29 @@ internal object GlassPanel {
             if (ancestor === page) return
             ancestor = ancestor.parent as? View
         }
-        Binding(panel, page, tokens, style, surfaceTint, backdropColor, isDarkOverride).attach()
+        Binding(panel, page, tokens, style, surfaceTint, backdropColor, isDarkOverride, ultraOverride, opacityOverride).attach()
     }
 
     fun dropdown(activity: Activity, parent: ViewGroup, tokens: AppThemeTokens, anchor: View? = null) {
         // During width measurement Android can pass the spinner itself as the parent.
         if (parent !is ListView || parent.getTag(R.id.tag_dynamic_applied_signature) == tokens.signature) return
         parent.setTag(R.id.tag_dynamic_applied_signature, tokens.signature)
+        val material = tokens.effectiveAppPopupMaterial
+        if (!tokens.appModernPopupsEnabled || material == AppThemeConfig.MATERIAL_SOLID) {
+            remove(parent)
+            return
+        }
         // Auto-complete may be over a separate sheet window.
         val sheet = anchor?.rootView?.takeIf { it.isAttachedToWindow && it !== activity.window.decorView }
-        install(activity, parent, tokens, GlassPanelStyle.DROPDOWN, sheet)
+        install(
+            activity = activity,
+            panel = parent,
+            tokens = tokens,
+            style = GlassPanelStyle.DROPDOWN,
+            underlay = sheet,
+            alwaysEnable = true,
+            ultraOverride = material == AppThemeConfig.MATERIAL_LIQUID,
+        )
     }
 
     fun remove(panel: View) {
@@ -66,17 +81,19 @@ internal object GlassPanel {
         surfaceTint: Int?,
         backdropColor: Int?,
         isDarkOverride: Boolean?,
+        ultraOverride: Boolean?,
+        opacityOverride: Int?,
     ) : View.OnLayoutChangeListener, View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
         private val density = panel.resources.displayMetrics.density
         private val radius = style.radius(tokens.cardRadiusDp)
-        private val ultra = tokens.liquidGlassMode == AppThemeConfig.LIQUID_ULTRA
+        private val ultra = ultraOverride ?: (tokens.liquidGlassMode == AppThemeConfig.LIQUID_ULTRA)
         private val dark = isDarkOverride ?: tokens.isDark
         private val base = surfaceTint ?: if (style.isMenu)
             DynamicPaletteEngine.blend(tokens.appSurfaceRaised, tokens.liquidGlassBase, .12f)
         else tokens.liquidGlassBase
         private val fillBackdrop = backdropColor ?: tokens.appBackground
         private val tint = DynamicPaletteEngine.withAlpha(base,
-            style.tintOpacity(dark, ultra, tokens.glassOpacityPercent))
+            style.tintOpacity(dark, ultra, opacityOverride ?: tokens.glassOpacityPercent))
         private val original = panel.background
         private val clip = panel.clipToOutline
         private val blur = BackdropBlur()

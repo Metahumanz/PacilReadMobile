@@ -128,6 +128,50 @@ data class AppThemeTokens(
     val liquidGlassNavEnabled: Boolean,
     val liquidGlassBlurEnabled: Boolean,
     val liquidGlassNavLabelMode: String,
+    val appPopupStyle: String = AppThemeConfig.POPUP_AUTO,
+    val appPopupMaterial: String = AppThemeConfig.MATERIAL_FOLLOW,
+    val readerPopupStyle: String = AppThemeConfig.POPUP_AUTO,
+    val readerMaterialStyle: String = AppThemeConfig.MATERIAL_FOLLOW,
+    val readerGlassOpacityPercent: Int = 82,
 ) {
     val glassPanelsEnabled: Boolean get() = liquidGlassNavEnabled
+
+    val appModernPopupsEnabled: Boolean
+        get() = when (appPopupStyle) {
+            AppThemeConfig.POPUP_SHEET -> true
+            AppThemeConfig.POPUP_CLASSIC -> false
+            else -> glassPanelsEnabled
+        }
+
+    val effectiveAppPopupMaterial: String
+        get() = when (appPopupMaterial) {
+            AppThemeConfig.MATERIAL_SOLID,
+            AppThemeConfig.MATERIAL_FROSTED,
+            AppThemeConfig.MATERIAL_LIQUID,
+            -> appPopupMaterial
+            else -> when (liquidGlassMode) {
+                AppThemeConfig.LIQUID_NONE -> AppThemeConfig.MATERIAL_SOLID
+                AppThemeConfig.LIQUID_ULTRA -> AppThemeConfig.MATERIAL_LIQUID
+                else -> AppThemeConfig.MATERIAL_FROSTED
+            }
+        }
+
+    val readerModernPopupsEnabled: Boolean
+        get() = when (readerPopupStyle) {
+            AppThemeConfig.POPUP_SHEET -> true
+            AppThemeConfig.POPUP_CLASSIC -> false
+            else -> appModernPopupsEnabled
+        }
+
+    val effectiveReaderMaterial: String
+        get() = when (readerMaterialStyle) {
+            AppThemeConfig.MATERIAL_SOLID,
+            AppThemeConfig.MATERIAL_FROSTED,
+            AppThemeConfig.MATERIAL_LIQUID,
+            -> readerMaterialStyle
+            else -> effectiveAppPopupMaterial
+        }
+
+    val effectiveReaderGlassOpacityPercent: Int
+        get() = if (readerMaterialStyle == AppThemeConfig.MATERIAL_FOLLOW) glassOpacityPercent else readerGlassOpacityPercent
 }

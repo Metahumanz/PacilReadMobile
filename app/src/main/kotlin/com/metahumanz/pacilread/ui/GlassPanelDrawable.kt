@@ -154,9 +154,13 @@ internal class GlassPanelDrawable(
             val rise = 1 - (index + .5f) / 12f
             val distance = depth * (1 - sqrt(1 - rise * rise))
             val source = if (style.softBevel) hazeImage else detailImage
-            val strength = when {
-                style.isMenu -> 58
-                style == GlassPanelStyle.READER -> 76
+            val strength = when (style) {
+                GlassPanelStyle.MENU, GlassPanelStyle.DROPDOWN -> 58
+                GlassPanelStyle.SHEET_FROSTED -> 68
+                GlassPanelStyle.READER -> 76
+                GlassPanelStyle.MENU_LIQUID -> 132
+                GlassPanelStyle.SHEET_LIQUID -> 148
+                GlassPanelStyle.READER_LIQUID -> 160
                 else -> 175
             }
             Band((index + .5f) * bandWidth, scene(source, distance), (strength * rise * rise).toInt())

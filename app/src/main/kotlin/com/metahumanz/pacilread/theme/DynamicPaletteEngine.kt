@@ -464,6 +464,11 @@ object DynamicPaletteEngine {
             liquidGlassNavEnabled = safe.isLiquidGlassActiveOnNav,
             liquidGlassBlurEnabled = safe.isLiquidGlassActiveOnNav && safe.liquidGlassMode == AppThemeConfig.LIQUID_ULTRA,
             liquidGlassNavLabelMode = safe.effectiveNavLabelMode,
+            appPopupStyle = safe.appPopupStyle,
+            appPopupMaterial = safe.appPopupMaterial,
+            readerPopupStyle = safe.readerPopupStyle,
+            readerMaterialStyle = safe.readerMaterialStyle,
+            readerGlassOpacityPercent = safe.readerGlassOpacityPercent,
         )
     }
 
