@@ -80,12 +80,33 @@ internal class SettingsAppearanceController(
     private val glassOpacityText: TextView? = activity.findViewById(R.id.text_glass_opacity)
     private val glassOpacitySeek: SeekBar? = activity.findViewById(R.id.seek_glass_opacity)
 
+    private val appPopupAutoBtn: Button? = activity.findViewById(R.id.button_app_popup_auto)
+    private val appPopupSheetBtn: Button? = activity.findViewById(R.id.button_app_popup_sheet)
+    private val appPopupClassicBtn: Button? = activity.findViewById(R.id.button_app_popup_classic)
+    private val appPopupHint: TextView? = activity.findViewById(R.id.text_app_popup_hint)
+    private val appMaterialFollowBtn: Button? = activity.findViewById(R.id.button_app_material_follow)
+    private val appMaterialSolidBtn: Button? = activity.findViewById(R.id.button_app_material_solid)
+    private val appMaterialFrostedBtn: Button? = activity.findViewById(R.id.button_app_material_frosted)
+    private val appMaterialLiquidBtn: Button? = activity.findViewById(R.id.button_app_material_liquid)
+    private val appMaterialHint: TextView? = activity.findViewById(R.id.text_app_material_hint)
+
     private val readerFollowAppBtn: Button? = activity.findViewById(R.id.button_reader_theme_follow_app)
     private val readerSystemBtn: Button? = activity.findViewById(R.id.button_reader_theme_system)
     private val readerLightBtn: Button? = activity.findViewById(R.id.button_reader_theme_light)
     private val readerDarkBtn: Button? = activity.findViewById(R.id.button_reader_theme_dark)
     private val syncAppToReaderBtn: Button? = activity.findViewById(R.id.button_sync_app_to_reader)
     private val syncReaderToAppBtn: Button? = activity.findViewById(R.id.button_sync_reader_to_app)
+    private val readerMaterialFollowBtn: Button? = activity.findViewById(R.id.button_reader_material_follow)
+    private val readerMaterialSolidBtn: Button? = activity.findViewById(R.id.button_reader_material_solid)
+    private val readerMaterialFrostedBtn: Button? = activity.findViewById(R.id.button_reader_material_frosted)
+    private val readerMaterialLiquidBtn: Button? = activity.findViewById(R.id.button_reader_material_liquid)
+    private val readerMaterialHint: TextView? = activity.findViewById(R.id.text_reader_material_hint)
+    private val readerGlassOpacityText: TextView? = activity.findViewById(R.id.text_reader_glass_opacity)
+    private val readerGlassOpacitySeek: SeekBar? = activity.findViewById(R.id.seek_reader_glass_opacity)
+    private val readerPopupAutoBtn: Button? = activity.findViewById(R.id.button_reader_popup_auto)
+    private val readerPopupSheetBtn: Button? = activity.findViewById(R.id.button_reader_popup_sheet)
+    private val readerPopupClassicBtn: Button? = activity.findViewById(R.id.button_reader_popup_classic)
+    private val readerPopupHint: TextView? = activity.findViewById(R.id.text_reader_popup_hint)
 
     private val fontSystemBtn: Button? = activity.findViewById(R.id.button_ui_font_system)
     private val fontSansBtn: Button? = activity.findViewById(R.id.button_ui_font_sans)
@@ -162,6 +183,10 @@ internal class SettingsAppearanceController(
         summaryText?.setTextColor(tokens.textSecondary)
         activity.findViewById<TextView>(R.id.text_appearance_preview_hint).setTextColor(tokens.textSecondary)
         glassDockedHint?.setTextColor(tokens.textSecondary)
+        appPopupHint?.setTextColor(tokens.textSecondary)
+        appMaterialHint?.setTextColor(tokens.textSecondary)
+        readerMaterialHint?.setTextColor(tokens.textSecondary)
+        readerPopupHint?.setTextColor(tokens.textSecondary)
 
         val isDefault = config.classicPaletteLocked &&
             config.basePresetId == AppThemeConfig.PRESET_YUNBAI &&
@@ -170,6 +195,11 @@ internal class SettingsAppearanceController(
             !config.useDynamicColor &&
             config.floatingNavBar &&
             config.liquidGlassMode == AppThemeConfig.LIQUID_STANDARD &&
+            config.appPopupStyle == AppThemeConfig.POPUP_AUTO &&
+            config.appPopupMaterial == AppThemeConfig.MATERIAL_FOLLOW &&
+            config.readerPopupStyle == AppThemeConfig.POPUP_AUTO &&
+            config.readerMaterialStyle == AppThemeConfig.MATERIAL_FOLLOW &&
+            config.readerGlassOpacityPercent == 82 &&
             !config.fontScaleEnabled
         resetButton?.visibility = if (isDefault) View.GONE else View.VISIBLE
 
@@ -198,18 +228,51 @@ internal class SettingsAppearanceController(
         AppUiUtils.styleToggleButton(activity, glassUltraBtn, config.liquidGlassMode == AppThemeConfig.LIQUID_ULTRA)
         activity.findViewById<View>(R.id.glass_material_choices).visibility = if (floating) View.VISIBLE else View.GONE
         navLabelBothBtn?.visibility = if (floating) View.VISIBLE else View.GONE
-        glassOpacitySeek?.visibility = if (glass) View.VISIBLE else View.GONE
-        glassOpacityText?.visibility = if (glass) View.VISIBLE else View.GONE
+        val showAppOpacity = glass ||
+            config.appPopupMaterial == AppThemeConfig.MATERIAL_FROSTED ||
+            config.appPopupMaterial == AppThemeConfig.MATERIAL_LIQUID
+        glassOpacitySeek?.visibility = if (showAppOpacity) View.VISIBLE else View.GONE
+        glassOpacityText?.visibility = if (showAppOpacity) View.VISIBLE else View.GONE
         glassDockedHint?.visibility = if (!config.floatingNavBar) View.VISIBLE else View.GONE
 
         glassOpacityText?.text = "玻璃不透明度：${config.glassOpacityPercent}%"
         glassOpacitySeek?.progress = (config.glassOpacityPercent - 20).coerceIn(0, 80)
 
-        // 阅读界面主题
+        // 应用弹窗与材质
+        AppUiUtils.styleToggleButton(activity, appPopupAutoBtn, config.appPopupStyle == AppThemeConfig.POPUP_AUTO)
+        AppUiUtils.styleToggleButton(activity, appPopupSheetBtn, config.appPopupStyle == AppThemeConfig.POPUP_SHEET)
+        AppUiUtils.styleToggleButton(activity, appPopupClassicBtn, config.appPopupStyle == AppThemeConfig.POPUP_CLASSIC)
+        AppUiUtils.styleToggleButton(activity, appMaterialFollowBtn, config.appPopupMaterial == AppThemeConfig.MATERIAL_FOLLOW)
+        AppUiUtils.styleToggleButton(activity, appMaterialSolidBtn, config.appPopupMaterial == AppThemeConfig.MATERIAL_SOLID)
+        AppUiUtils.styleToggleButton(activity, appMaterialFrostedBtn, config.appPopupMaterial == AppThemeConfig.MATERIAL_FROSTED)
+        AppUiUtils.styleToggleButton(activity, appMaterialLiquidBtn, config.appPopupMaterial == AppThemeConfig.MATERIAL_LIQUID)
+        appPopupHint?.text = "当前：${if (tokens.appModernPopupsEnabled) "灵动浮窗（底部面板与锚定动作菜单）" else "经典弹窗（居中对话框）"}"
+        appMaterialHint?.text = "当前：${AppThemeConfig.materialStyleDisplayName(tokens.effectiveAppPopupMaterial)}（应用于书架与设置菜单、面板和对话框）"
+
+        // 阅读界面主题、材质与弹窗
         AppUiUtils.styleToggleButton(activity, readerFollowAppBtn, config.readerUiThemeMode == AppThemeConfig.READER_MODE_FOLLOW_APP)
         AppUiUtils.styleToggleButton(activity, readerSystemBtn, config.readerUiThemeMode == AppThemeConfig.MODE_SYSTEM)
         AppUiUtils.styleToggleButton(activity, readerLightBtn, config.readerUiThemeMode == AppThemeConfig.MODE_LIGHT)
         AppUiUtils.styleToggleButton(activity, readerDarkBtn, config.readerUiThemeMode == AppThemeConfig.MODE_DARK)
+        AppUiUtils.styleToggleButton(activity, readerMaterialFollowBtn, config.readerMaterialStyle == AppThemeConfig.MATERIAL_FOLLOW)
+        AppUiUtils.styleToggleButton(activity, readerMaterialSolidBtn, config.readerMaterialStyle == AppThemeConfig.MATERIAL_SOLID)
+        AppUiUtils.styleToggleButton(activity, readerMaterialFrostedBtn, config.readerMaterialStyle == AppThemeConfig.MATERIAL_FROSTED)
+        AppUiUtils.styleToggleButton(activity, readerMaterialLiquidBtn, config.readerMaterialStyle == AppThemeConfig.MATERIAL_LIQUID)
+        val showReaderOpacity = config.readerMaterialStyle == AppThemeConfig.MATERIAL_FROSTED ||
+            config.readerMaterialStyle == AppThemeConfig.MATERIAL_LIQUID
+        readerGlassOpacityText?.visibility = if (showReaderOpacity) View.VISIBLE else View.GONE
+        readerGlassOpacitySeek?.visibility = if (showReaderOpacity) View.VISIBLE else View.GONE
+        readerGlassOpacityText?.text = "阅读玻璃不透明度：${config.readerGlassOpacityPercent}%"
+        readerGlassOpacitySeek?.progress = (config.readerGlassOpacityPercent - 20).coerceIn(0, 80)
+        AppUiUtils.styleToggleButton(activity, readerPopupAutoBtn, config.readerPopupStyle == AppThemeConfig.POPUP_AUTO)
+        AppUiUtils.styleToggleButton(activity, readerPopupSheetBtn, config.readerPopupStyle == AppThemeConfig.POPUP_SHEET)
+        AppUiUtils.styleToggleButton(activity, readerPopupClassicBtn, config.readerPopupStyle == AppThemeConfig.POPUP_CLASSIC)
+        readerMaterialHint?.text = if (config.readerMaterialStyle == AppThemeConfig.MATERIAL_FOLLOW) {
+            "当前跟随应用：${AppThemeConfig.materialStyleDisplayName(tokens.effectiveReaderMaterial)}（不透明度 ${tokens.effectiveReaderGlassOpacityPercent}%）"
+        } else {
+            "当前独立设置：${AppThemeConfig.materialStyleDisplayName(tokens.effectiveReaderMaterial)}"
+        }
+        readerPopupHint?.text = "当前：${if (tokens.readerModernPopupsEnabled) "灵动浮窗（书架同款单列菜单与底部面板）" else "经典弹窗（2×3 网格菜单与居中对话框）"}"
 
         // 字体与缩放
         AppUiUtils.styleToggleButton(activity, fontSystemBtn, config.uiFontStyle == AppThemeConfig.FONT_SYSTEM)
@@ -287,6 +350,11 @@ internal class SettingsAppearanceController(
                     readerUiThemeMode = it.readerUiThemeMode,
                     floatingNavBar = true,
                     liquidGlassMode = AppThemeConfig.LIQUID_STANDARD,
+                    appPopupStyle = AppThemeConfig.POPUP_AUTO,
+                    appPopupMaterial = AppThemeConfig.MATERIAL_FOLLOW,
+                    readerPopupStyle = AppThemeConfig.POPUP_AUTO,
+                    readerMaterialStyle = AppThemeConfig.MATERIAL_FOLLOW,
+                    readerGlassOpacityPercent = 82,
                     fontScaleEnabled = false,
                     fontScale = 1.0f,
                 )
@@ -354,6 +422,35 @@ internal class SettingsAppearanceController(
         readerSystemBtn?.setOnClickListener { updateConfig { it.copy(readerUiThemeMode = AppThemeConfig.MODE_SYSTEM) } }
         readerLightBtn?.setOnClickListener { updateConfig { it.copy(readerUiThemeMode = AppThemeConfig.MODE_LIGHT) } }
         readerDarkBtn?.setOnClickListener { updateConfig { it.copy(readerUiThemeMode = AppThemeConfig.MODE_DARK) } }
+
+        appPopupAutoBtn?.setOnClickListener { updateConfig { it.copy(appPopupStyle = AppThemeConfig.POPUP_AUTO) } }
+        appPopupSheetBtn?.setOnClickListener { updateConfig { it.copy(appPopupStyle = AppThemeConfig.POPUP_SHEET) } }
+        appPopupClassicBtn?.setOnClickListener { updateConfig { it.copy(appPopupStyle = AppThemeConfig.POPUP_CLASSIC) } }
+        appMaterialFollowBtn?.setOnClickListener { updateConfig { it.copy(appPopupMaterial = AppThemeConfig.MATERIAL_FOLLOW) } }
+        appMaterialSolidBtn?.setOnClickListener { updateConfig { it.copy(appPopupMaterial = AppThemeConfig.MATERIAL_SOLID) } }
+        appMaterialFrostedBtn?.setOnClickListener { updateConfig { it.copy(appPopupMaterial = AppThemeConfig.MATERIAL_FROSTED) } }
+        appMaterialLiquidBtn?.setOnClickListener { updateConfig { it.copy(appPopupMaterial = AppThemeConfig.MATERIAL_LIQUID) } }
+
+        readerMaterialFollowBtn?.setOnClickListener { updateConfig { it.copy(readerMaterialStyle = AppThemeConfig.MATERIAL_FOLLOW) } }
+        readerMaterialSolidBtn?.setOnClickListener { updateConfig { it.copy(readerMaterialStyle = AppThemeConfig.MATERIAL_SOLID) } }
+        readerMaterialFrostedBtn?.setOnClickListener { updateConfig { it.copy(readerMaterialStyle = AppThemeConfig.MATERIAL_FROSTED) } }
+        readerMaterialLiquidBtn?.setOnClickListener { updateConfig { it.copy(readerMaterialStyle = AppThemeConfig.MATERIAL_LIQUID) } }
+        readerGlassOpacitySeek?.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val value = (progress + 20).coerceIn(20, 100)
+                readerGlassOpacityText?.text = "阅读玻璃不透明度：${value}%"
+            }
+
+            override fun onStartTrackingTouch(sb: SeekBar?) = Unit
+            override fun onStopTrackingTouch(sb: SeekBar?) {
+                val value = ((sb?.progress ?: 62) + 20).coerceIn(20, 100)
+                updateConfig { it.copy(readerGlassOpacityPercent = value) }
+            }
+        })
+        readerPopupAutoBtn?.setOnClickListener { updateConfig { it.copy(readerPopupStyle = AppThemeConfig.POPUP_AUTO) } }
+        readerPopupSheetBtn?.setOnClickListener { updateConfig { it.copy(readerPopupStyle = AppThemeConfig.POPUP_SHEET) } }
+        readerPopupClassicBtn?.setOnClickListener { updateConfig { it.copy(readerPopupStyle = AppThemeConfig.POPUP_CLASSIC) } }
 
         syncAppToReaderBtn?.setOnClickListener { handleSyncAppToReader() }
         syncReaderToAppBtn?.setOnClickListener { handleSyncReaderToApp() }

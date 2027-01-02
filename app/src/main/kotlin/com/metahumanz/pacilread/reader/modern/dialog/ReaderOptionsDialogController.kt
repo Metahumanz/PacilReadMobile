@@ -24,6 +24,8 @@ import com.metahumanz.pacilread.reader.modern.paging.ReaderNavigationController
 import com.metahumanz.pacilread.reader.modern.ui.ReaderChromeController
 import com.metahumanz.pacilread.reader.modern.ui.ReaderStyleController
 import com.metahumanz.pacilread.stats.ReadingStatsUtils
+import com.metahumanz.pacilread.theme.AppThemeConfig
+import com.metahumanz.pacilread.theme.ThemeModeHelper
 
 class ReaderOptionsDialogController(
     private val activity: ModernReaderActivity,
@@ -191,8 +193,53 @@ class ReaderOptionsDialogController(
             applySimulationDoublePageTurnModeButtons(refs, simulationTurnMode)
             autoApply.run()
         }
+        bindAppearanceQuickControls(refs)
         dialogSupport.showImmersiveFullscreenDialog(dialog, state.controlsVisible)
         contentView.requestApplyInsets()
+    }
+
+    private fun bindAppearanceQuickControls(refs: OptionsDialogViews) {
+        fun refresh() {
+            val config = runtime.settingsStore.getAppThemeConfig()
+            chrome.styleThemeButton(refs.materialFollowButton, config.readerMaterialStyle == AppThemeConfig.MATERIAL_FOLLOW)
+            chrome.styleThemeButton(refs.materialSolidButton, config.readerMaterialStyle == AppThemeConfig.MATERIAL_SOLID)
+            chrome.styleThemeButton(refs.materialFrostedButton, config.readerMaterialStyle == AppThemeConfig.MATERIAL_FROSTED)
+            chrome.styleThemeButton(refs.materialLiquidButton, config.readerMaterialStyle == AppThemeConfig.MATERIAL_LIQUID)
+            val showOpacity = config.readerMaterialStyle == AppThemeConfig.MATERIAL_FROSTED ||
+                config.readerMaterialStyle == AppThemeConfig.MATERIAL_LIQUID
+            refs.glassOpacityLayout.visibility = if (showOpacity) View.VISIBLE else View.GONE
+            refs.glassOpacitySeek.progress = (config.readerGlassOpacityPercent - 20).coerceIn(0, 80)
+            refs.glassOpacityValue.text = "${config.readerGlassOpacityPercent}%"
+            chrome.styleThemeButton(refs.popupAutoButton, config.readerPopupStyle == AppThemeConfig.POPUP_AUTO)
+            chrome.styleThemeButton(refs.popupSheetButton, config.readerPopupStyle == AppThemeConfig.POPUP_SHEET)
+            chrome.styleThemeButton(refs.popupClassicButton, config.readerPopupStyle == AppThemeConfig.POPUP_CLASSIC)
+        }
+        fun updateAppearance(transform: (AppThemeConfig) -> AppThemeConfig) {
+            val next = transform(runtime.settingsStore.getAppThemeConfig()).normalized()
+            runtime.settingsStore.saveAppThemeConfig(next)
+            ThemeModeHelper.invalidateCache()
+            chrome.applyGlassOpacity()
+            refresh()
+        }
+        refs.materialFollowButton.setOnClickListener { updateAppearance { it.copy(readerMaterialStyle = AppThemeConfig.MATERIAL_FOLLOW) } }
+        refs.materialSolidButton.setOnClickListener { updateAppearance { it.copy(readerMaterialStyle = AppThemeConfig.MATERIAL_SOLID) } }
+        refs.materialFrostedButton.setOnClickListener { updateAppearance { it.copy(readerMaterialStyle = AppThemeConfig.MATERIAL_FROSTED) } }
+        refs.materialLiquidButton.setOnClickListener { updateAppearance { it.copy(readerMaterialStyle = AppThemeConfig.MATERIAL_LIQUID) } }
+        refs.glassOpacitySeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                refs.glassOpacityValue.text = "${(progress + 20).coerceIn(20, 100)}%"
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                val value = ((seekBar?.progress ?: 62) + 20).coerceIn(20, 100)
+                updateAppearance { it.copy(readerGlassOpacityPercent = value) }
+            }
+        })
+        refs.popupAutoButton.setOnClickListener { updateAppearance { it.copy(readerPopupStyle = AppThemeConfig.POPUP_AUTO) } }
+        refs.popupSheetButton.setOnClickListener { updateAppearance { it.copy(readerPopupStyle = AppThemeConfig.POPUP_SHEET) } }
+        refs.popupClassicButton.setOnClickListener { updateAppearance { it.copy(readerPopupStyle = AppThemeConfig.POPUP_CLASSIC) } }
+        refresh()
     }
 
     private fun updateSimulationDoublePageTurnModeVisibility(refs: OptionsDialogViews) {
@@ -221,6 +268,16 @@ class ReaderOptionsDialogController(
         val authorInput: EditText = root.findViewById(R.id.options_input_author)
         val showTitleCheck: CheckBox = root.findViewById(R.id.options_check_show_title)
         val persistentActionsCheck: CheckBox = root.findViewById(R.id.options_check_persistent_actions)
+        val materialFollowButton: Button = root.findViewById(R.id.options_button_material_follow)
+        val materialSolidButton: Button = root.findViewById(R.id.options_button_material_solid)
+        val materialFrostedButton: Button = root.findViewById(R.id.options_button_material_frosted)
+        val materialLiquidButton: Button = root.findViewById(R.id.options_button_material_liquid)
+        val glassOpacityLayout: LinearLayout = root.findViewById(R.id.options_layout_glass_opacity)
+        val glassOpacitySeek: SeekBar = root.findViewById(R.id.options_seek_glass_opacity)
+        val glassOpacityValue: TextView = root.findViewById(R.id.options_text_glass_opacity_value)
+        val popupAutoButton: Button = root.findViewById(R.id.options_button_popup_auto)
+        val popupSheetButton: Button = root.findViewById(R.id.options_button_popup_sheet)
+        val popupClassicButton: Button = root.findViewById(R.id.options_button_popup_classic)
         val flipSpinner: Spinner = root.findViewById(R.id.options_spinner_flip_mode)
         val flipSpeedSpinner: Spinner = root.findViewById(R.id.options_spinner_flip_speed)
         val simulationTurnModeLabel: TextView = root.findViewById(R.id.options_text_simulation_double_page_turn_mode_label)
