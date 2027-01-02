@@ -31,6 +31,7 @@ import com.metahumanz.pacilread.reader.modern.playback.ReaderAutoPageController
 import com.metahumanz.pacilread.reader.modern.theme.ReaderDisplayModeHelper
 import com.metahumanz.pacilread.reader.modern.theme.ReaderThemePalette
 import com.metahumanz.pacilread.reader.modern.tts.ReaderTtsController
+import com.metahumanz.pacilread.theme.AppThemeConfig
 import com.metahumanz.pacilread.theme.DynamicPaletteEngine
 import com.metahumanz.pacilread.theme.ThemeModeHelper
 import com.metahumanz.pacilread.ui.GlassPanel
@@ -53,6 +54,8 @@ class ReaderChromeController(
     private val ui: ReaderUiUtils,
 ) {
     private var floatingDialogs = 0
+    private var tempHiddenCount = 0
+    private val tempHiddenViews = mutableListOf<View>()
     private val autoHideRunnable = Runnable { setControlsVisible(false) }
     private val controlsTransitionEndRunnable = Runnable {
         state.controlsTransitionActive = false
@@ -275,20 +278,25 @@ class ReaderChromeController(
         button ?: return
         val tokens = ThemeModeHelper.resolveReaderTokens(activity)
         val darkPanel = isDarkColor(menuPanelColor)
+        val solidMaterial = tokens.effectiveReaderMaterial == AppThemeConfig.MATERIAL_SOLID
         val radiusPx = ui.dp(if (tokens.buttonRadiusDp == 0) 12 else 18).toFloat()
         val fill = if (active) {
             menuActiveFillColor
+        } else if (solidMaterial) {
+            menuButtonColor
         } else if (darkPanel) {
-            0x1CFFFFFF
+            0x14FFFFFF
         } else {
-            DynamicPaletteEngine.withAlpha(blendColors(menuButtonColor, Color.WHITE, 0.44f), 0.72f)
+            DynamicPaletteEngine.withAlpha(blendColors(menuButtonColor, Color.WHITE, 0.26f), 0.52f)
         }
         val stroke = if (active) {
             DynamicPaletteEngine.withAlpha(menuActiveTextColor, 0.22f)
+        } else if (solidMaterial) {
+            menuButtonStrokeColor
         } else if (darkPanel) {
-            0x28FFFFFF
+            0x22FFFFFF
         } else {
-            DynamicPaletteEngine.withAlpha(menuTextColor, 0.12f)
+            DynamicPaletteEngine.withAlpha(menuTextColor, 0.10f)
         }
         val ink = if (active) menuActiveTextColor else menuButtonTextColor
         button.setTag(R.id.tag_glass_background, false)
@@ -311,21 +319,27 @@ class ReaderChromeController(
 
     fun styleReaderMenuIconButton(button: ImageButton?, active: Boolean) {
         button ?: return
+        val tokens = ThemeModeHelper.resolveReaderTokens(activity)
         val darkPanel = isDarkColor(menuPanelColor)
+        val solidMaterial = tokens.effectiveReaderMaterial == AppThemeConfig.MATERIAL_SOLID
         val radiusPx = ui.dp(22).toFloat()
         val fill = if (active) {
             menuActiveFillColor
+        } else if (solidMaterial) {
+            menuButtonColor
         } else if (darkPanel) {
-            0x1CFFFFFF
+            0x14FFFFFF
         } else {
-            DynamicPaletteEngine.withAlpha(blendColors(menuButtonColor, Color.WHITE, 0.44f), 0.72f)
+            DynamicPaletteEngine.withAlpha(blendColors(menuButtonColor, Color.WHITE, 0.26f), 0.52f)
         }
         val stroke = if (active) {
             DynamicPaletteEngine.withAlpha(menuActiveTextColor, 0.22f)
+        } else if (solidMaterial) {
+            menuButtonStrokeColor
         } else if (darkPanel) {
-            0x28FFFFFF
+            0x22FFFFFF
         } else {
-            DynamicPaletteEngine.withAlpha(menuTextColor, 0.12f)
+            DynamicPaletteEngine.withAlpha(menuTextColor, 0.10f)
         }
         val ink = if (active) menuActiveTextColor else menuButtonTextColor
         button.setTag(R.id.tag_glass_background, false)
@@ -369,6 +383,76 @@ class ReaderChromeController(
     fun removeReaderPopupGlass(panel: View) {
         GlassPanel.remove(panel)
     }
+
+    fun isMenuDarkSurface(): Boolean = isDarkColor(menuPanelColor)
+
+    fun readerMenuPanelColor(): Int = menuPanelColor
+
+    fun readerMenuPanelStrokeColor(): Int = menuPanelStrokeColor
+
+    fun readerBackdropColor(): Int = readerBackdropColor
+
+    fun setControlsTemporarilyHidden(hidden: Boolean) {
+        if (hidden) {
+            tempHiddenCount++
+            cancelAutoHide()
+            if (tempHiddenCount > 1) return
+            tempHiddenViews.clear()
+            val shift = ui.dp(10).toFloat()
+            val candidates = arrayOf(
+                views.menuTopPanel to -shift,
+                views.menuInfoPanel to shift,
+                views.menuBottomPanel to shift,
+                views.quickActionsPanel to -shift,
+                views.remoteProgressBanner to -shift,
+            )
+            for ((panel, deltaY) in candidates) {
+                if (panel.visibility == View.VISIBLE) {
+                    tempHiddenViews.add(panel)
+                    panel.animate().cancel()
+                    panel.animate()
+                        .alpha(0f)
+                        .translationY(deltaY)
+                        .setDuration(90L)
+                        .withEndAction {
+                            if (tempHiddenCount > 0 && panel in tempHiddenViews) {
+                                panel.visibility = View.INVISIBLE
+                            }
+                        }
+                        .start()
+                }
+            }
+            return
+        }
+        if (tempHiddenCount > 0) tempHiddenCount--
+        if (tempHiddenCount > 0) return
+        val toRestore = tempHiddenViews.toList()
+        tempHiddenViews.clear()
+        for (panel in toRestore) {
+            panel.animate().cancel()
+            val shouldShow = when (panel) {
+                views.menuTopPanel, views.menuInfoPanel, views.menuBottomPanel -> state.controlsVisible
+                views.quickActionsPanel -> tts?.isActive() == true && runtime.settingsStore.isReaderTtsQuickControlsEnabled
+                else -> true
+            }
+            if (shouldShow) {
+                panel.visibility = View.VISIBLE
+                panel.animate().alpha(1f).translationY(0f).setDuration(180L).start()
+            } else {
+                panel.visibility = View.GONE
+                panel.alpha = 1f
+                panel.translationY = 0f
+            }
+        }
+        if (state.controlsVisible) scheduleAutoHide()
+    }
+
+    fun readerMenuInkColor(): Int = menuTextColor
+
+    fun readerMenuActiveAccentColor(): Int = ensureReadableText(menuActiveFillColor, menuPanelColor, 4.5)
+
+    fun readerMenuActivePillColor(): Int =
+        DynamicPaletteEngine.withAlpha(menuActiveFillColor, if (isDarkColor(menuPanelColor)) 0.24f else 0.14f)
 
     fun refreshReaderGlassPanels() {
         GlassPanel.refresh(views.menuTopPanel)
@@ -517,28 +601,42 @@ class ReaderChromeController(
         panel ?: return
         val tokens = ThemeModeHelper.resolveReaderTokens(activity)
         val darkPanel = isDarkColor(menuPanelColor)
-        val ultra = tokens.liquidGlassMode == com.metahumanz.pacilread.theme.AppThemeConfig.LIQUID_ULTRA
+        val material = tokens.effectiveReaderMaterial
+        val opacity = tokens.effectiveReaderGlassOpacityPercent
         val radiusDp = GlassPanelStyle.READER.radius(tokens.cardRadiusDp)
+        panel.setTag(R.id.tag_glass_background, false)
+        if (material == AppThemeConfig.MATERIAL_SOLID) {
+            GlassPanel.remove(panel)
+            panel.background = createRoundedDrawable(
+                menuPanelColor,
+                menuPanelStrokeColor,
+                ui.dp(radiusDp.roundToInt()).toFloat(),
+            )
+            return
+        }
+        val ultra = material == AppThemeConfig.MATERIAL_LIQUID
+        val style = if (ultra) GlassPanelStyle.READER_LIQUID else GlassPanelStyle.READER
         val fallbackTint = DynamicPaletteEngine.withAlpha(
             menuPanelColor,
-            GlassPanelStyle.READER.tintOpacity(darkPanel, ultra, tokens.glassOpacityPercent),
+            style.tintOpacity(darkPanel, ultra, opacity),
         )
         val fallbackStroke = DynamicPaletteEngine.withAlpha(
             if (darkPanel) Color.WHITE else Color.BLACK,
             if (darkPanel) 0.18f else 0.10f,
         )
-        panel.setTag(R.id.tag_glass_background, false)
         panel.background = createRoundedDrawable(fallbackTint, fallbackStroke, ui.dp(radiusDp.roundToInt()).toFloat())
         GlassPanel.install(
             activity = activity,
             panel = panel,
             tokens = tokens,
-            style = GlassPanelStyle.READER,
+            style = style,
             underlay = views.readerBackdropLayer,
             surfaceTint = menuPanelColor,
             backdropColor = readerBackdropColor,
             isDarkOverride = darkPanel,
             alwaysEnable = true,
+            ultraOverride = ultra,
+            opacityOverride = opacity,
         )
     }
 
