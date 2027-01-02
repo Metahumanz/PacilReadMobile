@@ -1111,7 +1111,7 @@ class BookshelfActivity : ThemedActivity() {
             }
             add(MenuChoice("删除", R.drawable.ic_action_delete, danger = true) { confirmDelete(book) })
         }
-        if (ThemeModeHelper.resolveAppTokens(this).glassPanelsEnabled) {
+        if (ThemeModeHelper.resolveAppTokens(this).appModernPopupsEnabled) {
             showActionMenu(sourceView, book.title?.ifBlank { null } ?: "未命名书籍",
                 choices, showHeading = true)
             return

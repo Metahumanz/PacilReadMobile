@@ -221,5 +221,65 @@ class DynamicPaletteEngineTest {
         assertTrue(migrated.floatingNavBar)
         assertEquals(AppThemeConfig.LIQUID_ULTRA, migrated.liquidGlassMode)
         assertTrue(migrated.fontScaleEnabled)
+        assertEquals(AppThemeConfig.POPUP_AUTO, migrated.appPopupStyle)
+        assertEquals(AppThemeConfig.MATERIAL_FOLLOW, migrated.appPopupMaterial)
+        assertEquals(AppThemeConfig.POPUP_AUTO, migrated.readerPopupStyle)
+        assertEquals(AppThemeConfig.MATERIAL_FOLLOW, migrated.readerMaterialStyle)
+        assertEquals(82, migrated.readerGlassOpacityPercent)
+    }
+
+    @Test
+    fun `外部与阅读弹窗及材质独立配置往返并正确解析`() {
+        val custom = AppThemeConfig.presetYunbai().copy(
+            floatingNavBar = false,
+            liquidGlassMode = AppThemeConfig.LIQUID_NONE,
+            glassOpacityPercent = 76,
+            appPopupStyle = AppThemeConfig.POPUP_SHEET,
+            appPopupMaterial = AppThemeConfig.MATERIAL_FROSTED,
+            readerPopupStyle = AppThemeConfig.POPUP_CLASSIC,
+            readerMaterialStyle = AppThemeConfig.MATERIAL_LIQUID,
+            readerGlassOpacityPercent = 120,
+        ).normalized()
+
+        assertEquals(100, custom.readerGlassOpacityPercent)
+        val roundTrip = AppThemeConfig.fromJsonString(custom.toJsonString())!!
+        assertEquals(custom, roundTrip)
+
+        val presetApplied = custom.applyBuiltInPreset(AppThemeConfig.PRESET_JIYE)
+        assertEquals(AppThemeConfig.POPUP_SHEET, presetApplied.appPopupStyle)
+        assertEquals(AppThemeConfig.MATERIAL_FROSTED, presetApplied.appPopupMaterial)
+        assertEquals(AppThemeConfig.POPUP_CLASSIC, presetApplied.readerPopupStyle)
+        assertEquals(AppThemeConfig.MATERIAL_LIQUID, presetApplied.readerMaterialStyle)
+        assertEquals(100, presetApplied.readerGlassOpacityPercent)
+
+        val tokens = DynamicPaletteEngine.resolveTokens(custom, isDark = false)
+        assertFalse(tokens.glassPanelsEnabled)
+        assertTrue(tokens.appModernPopupsEnabled)
+        assertEquals(AppThemeConfig.MATERIAL_FROSTED, tokens.effectiveAppPopupMaterial)
+        assertFalse(tokens.readerModernPopupsEnabled)
+        assertEquals(AppThemeConfig.MATERIAL_LIQUID, tokens.effectiveReaderMaterial)
+        assertEquals(100, tokens.effectiveReaderGlassOpacityPercent)
+
+        val following = AppThemeConfig.presetYunbai().copy(
+            floatingNavBar = true,
+            liquidGlassMode = AppThemeConfig.LIQUID_ULTRA,
+            glassOpacityPercent = 68,
+            appPopupStyle = AppThemeConfig.POPUP_AUTO,
+            appPopupMaterial = AppThemeConfig.MATERIAL_FOLLOW,
+            readerPopupStyle = AppThemeConfig.POPUP_AUTO,
+            readerMaterialStyle = AppThemeConfig.MATERIAL_FOLLOW,
+            readerGlassOpacityPercent = 95,
+        )
+        val followingTokens = DynamicPaletteEngine.resolveTokens(following, isDark = true)
+        assertTrue(followingTokens.appModernPopupsEnabled)
+        assertEquals(AppThemeConfig.MATERIAL_LIQUID, followingTokens.effectiveAppPopupMaterial)
+        assertTrue(followingTokens.readerModernPopupsEnabled)
+        assertEquals(AppThemeConfig.MATERIAL_LIQUID, followingTokens.effectiveReaderMaterial)
+        assertEquals(68, followingTokens.effectiveReaderGlassOpacityPercent)
+
+        val appClassicFollow = following.copy(appPopupStyle = AppThemeConfig.POPUP_CLASSIC)
+        val appClassicTokens = DynamicPaletteEngine.resolveTokens(appClassicFollow, isDark = false)
+        assertFalse(appClassicTokens.appModernPopupsEnabled)
+        assertFalse(appClassicTokens.readerModernPopupsEnabled)
     }
 }

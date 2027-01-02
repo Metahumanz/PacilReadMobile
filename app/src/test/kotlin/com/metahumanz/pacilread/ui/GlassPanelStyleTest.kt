@@ -63,4 +63,29 @@ class GlassPanelStyleTest {
         assertTrue(reader.tintOpacity(false, false, 82) < 0.75f)
         assertTrue(reader.tintOpacity(true, false, 82) < 0.85f)
     }
+
+    @Test
+    fun liquidAndSheetStylesPreserveOpticsHierarchy() {
+        val menuLiquid = GlassPanelStyle.MENU_LIQUID
+        assertTrue(menuLiquid.isMenu)
+        assertTrue(menuLiquid.softBevel)
+        assertTrue(menuLiquid.rimStrength > GlassPanelStyle.MENU.rimStrength)
+        assertTrue(menuLiquid.tintOpacity(false, true, 82) < GlassPanelStyle.MENU.tintOpacity(false, false, 82))
+
+        val sheetFrosted = GlassPanelStyle.SHEET_FROSTED
+        val sheetLiquid = GlassPanelStyle.SHEET_LIQUID
+        assertTrue(!sheetFrosted.isMenu && !sheetLiquid.isMenu)
+        assertTrue(sheetFrosted.softBevel && sheetLiquid.softBevel)
+        assertTrue(sheetLiquid.rimStrength > sheetFrosted.rimStrength)
+        assertEquals(26f, sheetFrosted.radius(20))
+        assertEquals(26f, sheetLiquid.radius(20))
+        assertTrue(sheetLiquid.tintOpacity(false, true, 82) < sheetFrosted.tintOpacity(false, false, 82))
+
+        val readerLiquid = GlassPanelStyle.READER_LIQUID
+        assertTrue(!readerLiquid.isMenu)
+        assertTrue(readerLiquid.softBevel)
+        assertTrue(readerLiquid.rimStrength > GlassPanelStyle.READER.rimStrength)
+        assertTrue(readerLiquid.tintOpacity(false, true, 82) < GlassPanelStyle.READER.tintOpacity(false, false, 82))
+        assertTrue(readerLiquid.radius(20) in 20f..28f)
+    }
 }

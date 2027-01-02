@@ -11,15 +11,26 @@ internal enum class GlassPanelStyle(
     CHROME(8f, 15f, .93f, .43f),
     EDIT(12f, 12f, .94f, .62f),
     MENU(12f, 8f, .99f, .75f),
+    MENU_LIQUID(12f, 12f, .97f, .64f),
     DROPDOWN(15f, 9f, .99f, .72f),
-    READER(14f, 11f, .97f, .66f);
+    SHEET_FROSTED(14f, 11f, .98f, .80f),
+    SHEET_LIQUID(12f, 14f, .97f, .70f),
+    READER(14f, 11f, .98f, .70f),
+    READER_LIQUID(12f, 14f, .97f, .60f);
 
-    val isMenu: Boolean get() = this == MENU || this == DROPDOWN
-    val softBevel: Boolean get() = isMenu || this == READER
+    val isMenu: Boolean get() = this == MENU || this == MENU_LIQUID || this == DROPDOWN
+    val softBevel: Boolean
+        get() = this == MENU || this == MENU_LIQUID || this == DROPDOWN ||
+            this == SHEET_FROSTED || this == SHEET_LIQUID ||
+            this == READER || this == READER_LIQUID
     val rimStrength: Float
-        get() = when {
-            isMenu -> .34f
-            this == READER -> .62f
+        get() = when (this) {
+            MENU, DROPDOWN -> .34f
+            SHEET_FROSTED -> .45f
+            READER -> .56f
+            MENU_LIQUID -> .86f
+            SHEET_LIQUID -> .88f
+            READER_LIQUID -> .92f
             else -> 1f
         }
 
@@ -30,9 +41,10 @@ internal enum class GlassPanelStyle(
     fun radius(card: Int): Float = when (this) {
         CHROME -> (card + 6).coerceIn(22, 32).toFloat()
         EDIT -> 28f
-        MENU -> 24f
+        MENU, MENU_LIQUID -> 24f
         DROPDOWN -> DROPDOWN_RADIUS_DP
-        READER -> (card + 4).coerceIn(20, 28).toFloat()
+        SHEET_FROSTED, SHEET_LIQUID -> 26f
+        READER, READER_LIQUID -> (card + 4).coerceIn(20, 28).toFloat()
     }
 
     companion object {

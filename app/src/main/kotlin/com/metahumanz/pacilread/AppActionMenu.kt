@@ -15,6 +15,7 @@ import android.widget.TextView
 import androidx.annotation.DrawableRes
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.view.ViewCompat
+import com.metahumanz.pacilread.theme.AppThemeConfig
 import com.metahumanz.pacilread.theme.DynamicPaletteEngine
 import com.metahumanz.pacilread.theme.ThemeModeHelper
 import com.metahumanz.pacilread.ui.GlassPanel
@@ -34,17 +35,21 @@ internal fun Activity.showActionMenu(
     plainSource: View? = anchor, showHeading: Boolean = false,
 ) {
     val tokens = ThemeModeHelper.resolveAppTokens(this)
-    if (!tokens.glassPanelsEnabled) {
+    if (!tokens.appModernPopupsEnabled) {
         AlertDialog.Builder(this).setTitle(title).setItems(choices.map { it.label }.toTypedArray()) { _, i ->
             choices[i].select()
         }.create().showAppDialog(this, plainSource)
         return
     }
+    val material = tokens.effectiveAppPopupMaterial
     fun dp(value: Int) = AppUiUtils.dp(this, value)
-    val dialog = HomeOverlay(this, tokens, menu = true)
+    var surfaceRef: View? = null
+    val dialog = HomeOverlay(this, tokens, menu = true, onClosed = {
+        surfaceRef?.let(GlassPanel::remove)
+    })
     // Pointer drags stay in the shelf window. Keyboard and touch exploration
     // retain a focusable modal window, as do menus over a visible keyboard.
-    val add = (anchor as? ShelfAddButton)?.takeIf {
+    val add = if (material == AppThemeConfig.MATERIAL_SOLID) null else (anchor as? ShelfAddButton)?.takeIf {
         it.glass && dialog.fluid && it.isLaidOut && it.pressTime > 0L
     }
     val list = LinearLayout(this).apply {
@@ -99,6 +104,32 @@ internal fun Activity.showActionMenu(
         ViewCompat.setAccessibilityPaneTitle(this, title)
     }
     val surface = if (add != null) ShelfAddMenu(add, menu, list, dialog::requestCancel) else menu
-    GlassPanel.install(this, surface, tokens, GlassPanelStyle.MENU)
+    surfaceRef = surface
+    when (material) {
+        AppThemeConfig.MATERIAL_SOLID -> {
+            surface.background = GradientDrawable().apply {
+                cornerRadius = GlassPanelStyle.MENU.radius(tokens.cardRadiusDp) * resources.displayMetrics.density
+                setColor(tokens.appSurfaceRaised)
+                setStroke(maxOf(1, dp(1)), tokens.border)
+            }
+            surface.clipToOutline = true
+        }
+        AppThemeConfig.MATERIAL_LIQUID -> GlassPanel.install(
+            activity = this,
+            panel = surface,
+            tokens = tokens,
+            style = GlassPanelStyle.MENU_LIQUID,
+            alwaysEnable = true,
+            ultraOverride = true,
+        )
+        else -> GlassPanel.install(
+            activity = this,
+            panel = surface,
+            tokens = tokens,
+            style = GlassPanelStyle.MENU,
+            alwaysEnable = true,
+            ultraOverride = false,
+        )
+    }
     dialog.present(surface, anchor, list)
 }

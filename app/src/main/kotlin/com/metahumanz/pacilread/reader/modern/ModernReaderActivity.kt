@@ -7,6 +7,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.BatteryManager
 import android.os.Bundle
 import android.util.Log
@@ -26,6 +31,8 @@ import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import com.metahumanz.pacilread.R
 import com.metahumanz.pacilread.ReadingStatsActivity
@@ -47,8 +54,12 @@ import com.metahumanz.pacilread.reader.modern.ui.ReaderChromeController
 import com.metahumanz.pacilread.reader.modern.ui.ReaderStyleController
 import com.metahumanz.pacilread.stats.ReadingStatsUtils
 import com.metahumanz.pacilread.storage.SettingsStore
+import com.metahumanz.pacilread.theme.DynamicPaletteEngine
+import com.metahumanz.pacilread.theme.ThemeModeHelper
 import com.metahumanz.pacilread.theme.ThemedReaderActivity
 import com.metahumanz.pacilread.ui.ActivityTransitionCompat
+import com.metahumanz.pacilread.ui.GlassPanelStyle
+import com.metahumanz.pacilread.ui.HomeOverlay
 import com.metahumanz.pacilread.ui.LaunchSourceTransition
 import com.metahumanz.pacilread.ui.PredictiveBackScaleController
 import com.metahumanz.pacilread.ui.ScreenCornerClipper
@@ -75,8 +86,8 @@ open class ModernReaderActivity : ThemedReaderActivity() {
     private lateinit var readingStatsTracker: ReaderReadingStatsTracker
     private var gestureDetector: GestureDetector? = null
     private var sysMetricsReceiver: BroadcastReceiver? = null
-    private var readerPopupWindow: PopupWindow? = null
-    private var readerPopupDismissingByCode = false
+    private var readerActionOverlay: HomeOverlay? = null
+    private var classicMorePopup: PopupWindow? = null
     private var readerExitFinishing = false
     private var readerExitProgressPersisted = false
     private var readerEnterTransitionActive = false
@@ -177,6 +188,22 @@ open class ModernReaderActivity : ThemedReaderActivity() {
 
     internal fun prepareDialogBackGesture(): () -> Unit = chrome.prepareDialogBackGesture()
 
+    internal fun readerBackdropColor(): Int = chrome.readerBackdropColor()
+
+    internal fun readerBackdropView(): View = views.readerBackdropLayer
+
+    internal fun isReaderMenuDarkSurface(): Boolean = chrome.isMenuDarkSurface()
+
+    internal fun readerMenuPanelColor(): Int = chrome.readerMenuPanelColor()
+
+    internal fun readerMenuPanelStrokeColor(): Int = chrome.readerMenuPanelStrokeColor()
+
+    internal fun setReaderControlsTemporarilyHidden(hidden: Boolean) = chrome.setControlsTemporarilyHidden(hidden)
+
+    internal fun cancelReaderAutoHide() = chrome.cancelAutoHide()
+
+    internal fun scheduleReaderAutoHide() = chrome.scheduleAutoHide()
+
     fun applyReaderUiThemeWithoutRecreate() {
         applyResolvedReaderThemeWithoutRecreate()
         if (::style.isInitialized) {
@@ -244,6 +271,10 @@ open class ModernReaderActivity : ThemedReaderActivity() {
 
     override fun onDestroy() {
         readerDestroyed = true
+        dismissReaderPopupImmediate()
+        if (::selection.isInitialized) {
+            selection.release()
+        }
         if (::chrome.isInitialized) {
             chrome.releaseGlassPanels()
         }
@@ -576,7 +607,7 @@ open class ModernReaderActivity : ThemedReaderActivity() {
         paging.attachControllers(navigation, content, chrome)
         autoPage.attachControllers(navigation, chrome)
         tts.attachControllers(navigation, content, paging, chrome)
-        selection.attachControllers(libraryDialogs, tts)
+        selection.attachControllers(libraryDialogs, tts, dialogSupport, chrome)
         chrome.attachControllers(content, paging, autoPage, tts)
         style.attachControllers(chrome, paging, content, tts)
     }
@@ -649,109 +680,104 @@ open class ModernReaderActivity : ThemedReaderActivity() {
             autoPage.showAutoPageDialog()
         }
         views.moreButton.setOnClickListener {
-            val showingPopup = readerPopupWindow
-            if (showingPopup != null && showingPopup.isShowing) {
-                animatePopupWaterfallClose(showingPopup) {
-                    readerPopupDismissingByCode = true
-                    showingPopup.dismiss()
-                }
+            val showingOverlay = readerActionOverlay
+            if (showingOverlay != null && showingOverlay.isShowing) {
+                showingOverlay.requestCancel()
                 return@setOnClickListener
             }
-
-            views.moreButton.animate().rotation(-90f).setDuration(200).start()
-
-            val pad = ui.dp(10)
-            val gap = ui.dp(8)
-            val btnPadH = ui.dp(14)
-            val rowHeight = ui.dp(40)
-
-            val scrollView = ScrollView(this)
-            scrollView.clipToPadding = false
-            scrollView.clipChildren = false
-            scrollView.isVerticalScrollBarEnabled = false
-            val outerPad = ui.dp(6)
-            scrollView.setPadding(outerPad, outerPad, outerPad, outerPad)
-
-            val popupContent = LinearLayout(this)
-            popupContent.orientation = LinearLayout.VERTICAL
-            popupContent.elevation = ui.dp(10).toFloat()
-            popupContent.setPadding(pad, pad, pad, pad)
-            chrome.installReaderPopupGlass(popupContent)
-            scrollView.addView(popupContent)
-
-            val popupWindow = PopupWindow(
-                scrollView,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                false,
-            )
-            popupWindow.setBackgroundDrawable(
-                android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT),
-            )
-            popupWindow.isOutsideTouchable = false
-            popupWindow.setOnDismissListener {
-                chrome.removeReaderPopupGlass(popupContent)
-                views.moreButton.animate().rotation(0f).setDuration(200).start()
-                readerPopupDismissingByCode = false
-                readerPopupWindow = null
+            val showingPopup = classicMorePopup
+            if (showingPopup != null && showingPopup.isShowing) {
+                showingPopup.dismiss()
+                return@setOnClickListener
             }
-            readerPopupWindow = popupWindow
-
-            val rows = arrayOf(
-                arrayOf("搜索", "替换"),
-                arrayOf("排版", "翻页"),
-                arrayOf("听书", "书签"),
+            val tokens = ThemeModeHelper.resolveReaderTokens(this)
+            if (!tokens.readerModernPopupsEnabled) {
+                showClassicMorePopup(views.moreButton)
+                return@setOnClickListener
+            }
+            chrome.cancelAutoHide()
+            val list = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                val inset = ui.dp(7)
+                setPadding(inset, inset, inset, inset)
+                minimumWidth = ui.dp(160)
+            }
+            val menu = ScrollView(this).apply {
+                addView(list)
+                elevation = ui.dp(13).toFloat()
+                isVerticalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                ViewCompat.setAccessibilityPaneTitle(this, "更多功能")
+            }
+            var currentOverlay: HomeOverlay? = null
+            val overlay = HomeOverlay(
+                activity = this,
+                tokens = tokens,
+                menu = true,
+                darkSurface = chrome.isMenuDarkSurface(),
+                menuRadiusDp = GlassPanelStyle.READER.radius(tokens.cardRadiusDp),
+                onClosed = {
+                    chrome.removeReaderPopupGlass(menu)
+                    if (readerActionOverlay === currentOverlay) readerActionOverlay = null
+                    if (state.controlsVisible) chrome.scheduleAutoHide()
+                },
             )
-            val rowLayouts = ArrayList<LinearLayout>()
-            for (r in rows.indices) {
-                val rowLayout = LinearLayout(this)
-                rowLayout.orientation = LinearLayout.HORIZONTAL
-                val rowLp = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                )
-                if (r > 0) {
-                    rowLp.topMargin = gap
-                }
-                popupContent.addView(rowLayout, rowLp)
-                rowLayouts.add(rowLayout)
+            currentOverlay = overlay
+            readerActionOverlay = overlay
 
-                for (c in rows[r].indices) {
-                    val item = rows[r][c]
-                    val btn = Button(this)
-                    btn.text = item
-                    btn.textSize = 13f
-                    btn.isAllCaps = false
-                    btn.includeFontPadding = false
-                    btn.gravity = Gravity.CENTER
-                    btn.minHeight = rowHeight
-                    btn.minWidth = ui.dp(76)
-                    btn.setPadding(btnPadH, 0, btnPadH, 0)
-                    val active = (item == "听书" && tts.isActive()) || (item == "翻页" && autoPage.isActive())
-                    chrome.styleReaderMenuButton(btn, active)
-                    btn.setOnClickListener { itemView ->
-                        val itemSource = LaunchSourceTransition.captureSource(itemView)
-                        animatePopupWaterfallClose(popupWindow) {
-                            readerPopupDismissingByCode = true
-                            popupWindow.dismiss()
-                            handleReaderPopupAction(item, itemSource)
-                        }
+            val items = listOf(
+                Triple("搜索", R.drawable.ic_action_search, false),
+                Triple("替换", R.drawable.ic_pref_replacement_rules, false),
+                Triple("排版", R.drawable.ic_pref_fonts, false),
+                Triple("翻页", R.drawable.ic_pref_reading, autoPage.isActive()),
+                Triple("听书", R.drawable.ic_pref_tts, tts.isActive()),
+                Triple("书签", R.drawable.ic_home_bookmark, false),
+            )
+            val baseInk = chrome.readerMenuInkColor()
+            val activeInk = chrome.readerMenuActiveAccentColor()
+            val activeFill = chrome.readerMenuActivePillColor()
+            val iconPx = ui.dp(20)
+            val rowRadiusPx = ui.dp(16).toFloat()
+            for ((label, iconRes, active) in items) {
+                val ink = if (active) activeInk else baseInk
+                list.addView(TextView(this).apply {
+                    text = label
+                    contentDescription = label
+                    textSize = 15f
+                    includeFontPadding = false
+                    setTextColor(ink)
+                    gravity = Gravity.CENTER_VERTICAL
+                    minHeight = ui.dp(45)
+                    maxWidth = ui.dp(240)
+                    setPaddingRelative(ui.dp(12), ui.dp(8), ui.dp(16), ui.dp(8))
+                    compoundDrawablePadding = ui.dp(13)
+                    val icon = requireNotNull(AppCompatResources.getDrawable(context, iconRes)).mutate()
+                    icon.setTint(ink)
+                    icon.setBounds(0, 0, iconPx, iconPx)
+                    setCompoundDrawablesRelative(icon, null, null, null)
+                    val fill = if (active) GradientDrawable().apply {
+                        cornerRadius = rowRadiusPx
+                        setColor(activeFill)
+                    } else null
+                    val mask = GradientDrawable().apply {
+                        cornerRadius = rowRadiusPx
+                        setColor(Color.WHITE)
                     }
-
-                    val btnLp = LinearLayout.LayoutParams(
-                        0,
-                        rowHeight,
-                        1f,
+                    background = RippleDrawable(
+                        ColorStateList.valueOf(DynamicPaletteEngine.withAlpha(ink, 0.14f)),
+                        fill,
+                        mask,
                     )
-                    if (c > 0) {
-                        btnLp.leftMargin = gap
+                    isFocusable = true
+                    setOnClickListener {
+                        val itemSource = LaunchSourceTransition.captureSource(views.moreButton)
+                        overlay.finish { handleReaderPopupAction(label, itemSource) }
                     }
-                    rowLayout.addView(btn, btnLp)
-                }
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             }
 
-            popupWindow.showAsDropDown(views.moreButton, outerPad, ui.dp(12), Gravity.END)
-            animatePopupWaterfallOpen(popupContent, rowLayouts, rowHeight)
+            chrome.installReaderPopupGlass(menu)
+            overlay.present(menu, views.moreButton, list)
         }
         views.readerTitle.setOnClickListener { v -> openReadingStatsForCurrentBook(v) }
         views.pageStage.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
@@ -772,11 +798,6 @@ open class ModernReaderActivity : ThemedReaderActivity() {
         val keepMenuAliveListener = View.OnTouchListener { _, event ->
             if (state.controlsVisible && event.actionMasked == MotionEvent.ACTION_DOWN) {
                 chrome.scheduleAutoHide()
-                val popup = readerPopupWindow
-                if (popup != null && popup.isShowing) {
-                    readerPopupDismissingByCode = true
-                    popup.dismiss()
-                }
             }
             false
         }
@@ -948,7 +969,6 @@ open class ModernReaderActivity : ThemedReaderActivity() {
     }
 
     private fun handleReaderPopupAction(item: String, source: LaunchSourceTransition.Source?) {
-        views.moreButton.animate().rotation(0f).setDuration(200).start()
         when (item) {
             "搜索" -> {
                 dialogSupport.setNextDismissSource(source)
@@ -1141,81 +1161,96 @@ open class ModernReaderActivity : ThemedReaderActivity() {
     }
 
     fun dismissReaderPopupImmediate() {
-        val popup = readerPopupWindow
-        if (popup != null && popup.isShowing) {
-            readerPopupDismissingByCode = true
-            popup.dismiss()
-            views.moreButton.animate().rotation(0f).setDuration(200).start()
+        readerActionOverlay?.dismissImmediate()
+        readerActionOverlay = null
+        classicMorePopup?.let { popup ->
+            popup.contentView?.let(chrome::removeReaderPopupGlass)
+            if (popup.isShowing) popup.dismiss()
         }
+        classicMorePopup = null
     }
 
-    private fun animatePopupWaterfallOpen(popupRoot: View?, rows: List<LinearLayout>, rowHeight: Int) {
-        if (popupRoot != null) {
-            popupRoot.scaleX = PredictiveBackScaleController.READER_MIN_SCALE
-            popupRoot.scaleY = PredictiveBackScaleController.READER_MIN_SCALE
-            popupRoot.alpha = 0f
-            popupRoot.animate()
-                .scaleX(1f)
-                .scaleY(1f)
-                .alpha(1f)
-                .setDuration(180)
-                .setInterpolator(android.view.animation.DecelerateInterpolator())
-                .start()
+    private fun showClassicMorePopup(anchor: View) {
+        chrome.cancelAutoHide()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = ui.dp(10)
+            setPadding(pad, pad, pad, pad)
         }
-        val staggerMs = 20
-        val dropDistance = rowHeight + ui.dp(8)
-        for (i in rows.indices) {
-            val row = rows[i]
-            row.translationY = (-dropDistance).toFloat()
-            row.alpha = 0f
-            row.animate()
-                .translationY(0f)
-                .alpha(1f)
-                .setDuration(120)
-                .setStartDelay((i * staggerMs).toLong())
-                .start()
+        val rows = listOf(
+            listOf("搜索", "替换", "排版"),
+            listOf("翻页", "听书", "书签"),
+        )
+        var popupRef: PopupWindow? = null
+        val cellGap = ui.dp(6)
+        rows.forEachIndexed { rowIndex, labels ->
+            val rowLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            labels.forEachIndexed { colIndex, label ->
+                val active = (label == "翻页" && autoPage.isActive()) || (label == "听书" && tts.isActive())
+                val btn = Button(this).apply {
+                    text = label
+                    textSize = 13f
+                    isAllCaps = false
+                    minWidth = 0
+                    minHeight = 0
+                    setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8))
+                    setOnClickListener {
+                        val itemSource = LaunchSourceTransition.captureSource(anchor)
+                        popupRef?.dismiss()
+                        handleReaderPopupAction(label, itemSource)
+                    }
+                }
+                chrome.styleReaderMenuButton(btn, active)
+                val lp = LinearLayout.LayoutParams(ui.dp(68), ui.dp(40)).apply {
+                    if (colIndex > 0) marginStart = cellGap
+                }
+                rowLayout.addView(btn, lp)
+            }
+            val rowLp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                if (rowIndex > 0) topMargin = cellGap
+            }
+            container.addView(rowLayout, rowLp)
         }
-    }
-
-    private fun animatePopupWaterfallClose(popupWindow: PopupWindow?, onComplete: Runnable?) {
-        val contentView = popupWindow?.contentView ?: return
-        val popupRoot = if (contentView is ScrollView) contentView.getChildAt(0) else contentView
-        if (popupRoot !is ViewGroup) {
-            popupWindow.dismiss()
-            onComplete?.run()
-            return
-        }
-        val popupContent = popupRoot
-        val childCount = popupContent.childCount
-        if (childCount == 0) {
-            popupWindow.dismiss()
-            onComplete?.run()
-            return
-        }
-        popupContent.animate()
-            .scaleX(PredictiveBackScaleController.READER_MIN_SCALE)
-            .scaleY(PredictiveBackScaleController.READER_MIN_SCALE)
-            .alpha(0f)
-            .setDuration(130)
-            .setInterpolator(android.view.animation.AccelerateInterpolator())
-            .start()
-        val staggerMs = 18
-        val riseDistance = ui.dp(40) + ui.dp(8)
-        for (i in 0 until childCount) {
-            val child = popupContent.getChildAt(i)
-            if (child is LinearLayout) {
-                child.animate()
-                    .translationY((-riseDistance).toFloat())
-                    .alpha(0f)
-                    .setDuration(90)
-                    .setStartDelay((i * staggerMs).toLong())
-                    .start()
+        chrome.installReaderPopupGlass(container)
+        val popup = PopupWindow(
+            container,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            true,
+        ).apply {
+            isOutsideTouchable = true
+            elevation = ui.dp(10).toFloat()
+            animationStyle = R.style.ReaderPopDialogAnimation
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setOnDismissListener {
+                chrome.removeReaderPopupGlass(container)
+                if (classicMorePopup === this) classicMorePopup = null
+                if (state.controlsVisible) chrome.scheduleAutoHide()
             }
         }
-        val totalDuration = ((childCount - 1) * staggerMs + 90 + 20).toLong()
-        popupContent.postDelayed({
-            onComplete?.run()
-        }, totalDuration)
+        popupRef = popup
+        classicMorePopup = popup
+        container.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val anchorBar = views.menuTopPanel
+        val xOff = anchorBar.width - container.measuredWidth
+        popup.showAsDropDown(anchorBar, xOff, ui.dp(8))
+        container.pivotX = container.measuredWidth.toFloat()
+        container.pivotY = 0f
+        container.scaleX = 0.90f
+        container.scaleY = 0.90f
+        container.alpha = 0f
+        container.animate()
+            .scaleX(1f)
+            .scaleY(1f)
+            .alpha(1f)
+            .setDuration(160L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .start()
     }
 
     private fun showBookmarkDialog() {

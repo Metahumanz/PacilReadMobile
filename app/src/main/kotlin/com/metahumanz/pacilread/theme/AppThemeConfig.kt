@@ -38,6 +38,11 @@ data class AppThemeConfig(
     val liquidGlassNavLabelMode: String = NAV_LABEL_BOTH,
     val liquidGlassTintStrength: Int = 28,
     val customSwatches: List<Int> = emptyList(),
+    val appPopupStyle: String = POPUP_AUTO,
+    val appPopupMaterial: String = MATERIAL_FOLLOW,
+    val readerPopupStyle: String = POPUP_AUTO,
+    val readerMaterialStyle: String = MATERIAL_FOLLOW,
+    val readerGlassOpacityPercent: Int = 82,
 ) {
     // Keep the floating preferences when switching temporarily to the classic dock.
     val effectiveNavLabelMode: String
@@ -116,6 +121,11 @@ data class AppThemeConfig(
             liquidGlassNavLabelMode = normalizeNavLabelMode(liquidGlassNavLabelMode),
             liquidGlassTintStrength = liquidGlassTintStrength.coerceIn(0, 100),
             customSwatches = safeSwatches,
+            appPopupStyle = normalizePopupStyle(appPopupStyle),
+            appPopupMaterial = normalizeMaterialStyle(appPopupMaterial),
+            readerPopupStyle = normalizePopupStyle(readerPopupStyle),
+            readerMaterialStyle = normalizeMaterialStyle(readerMaterialStyle),
+            readerGlassOpacityPercent = readerGlassOpacityPercent.coerceIn(20, 100),
         )
     }
 
@@ -136,6 +146,11 @@ data class AppThemeConfig(
             liquidGlassNavLabelMode = liquidGlassNavLabelMode,
             liquidGlassTintStrength = liquidGlassTintStrength,
             customSwatches = customSwatches,
+            appPopupStyle = appPopupStyle,
+            appPopupMaterial = appPopupMaterial,
+            readerPopupStyle = readerPopupStyle,
+            readerMaterialStyle = readerMaterialStyle,
+            readerGlassOpacityPercent = readerGlassOpacityPercent,
         ).normalized()
     }
 
@@ -202,7 +217,9 @@ data class AppThemeConfig(
             append(if (floatingNavBar) "F" else "D").append(',')
             append(liquidGlassMode).append(',')
             append(liquidGlassNavLabelMode).append(',')
-            append(liquidGlassTintStrength)
+            append(liquidGlassTintStrength).append('|')
+            append(appPopupStyle).append(',').append(appPopupMaterial).append('|')
+            append(readerPopupStyle).append(',').append(readerMaterialStyle).append(',').append(readerGlassOpacityPercent)
         }
     }
 
@@ -237,6 +254,11 @@ data class AppThemeConfig(
         put("customSwatches", JSONArray().apply {
             for (color in n.customSwatches) put(color)
         })
+        put("appPopupStyle", n.appPopupStyle)
+        put("appPopupMaterial", n.appPopupMaterial)
+        put("readerPopupStyle", n.readerPopupStyle)
+        put("readerMaterialStyle", n.readerMaterialStyle)
+        put("readerGlassOpacityPercent", n.readerGlassOpacityPercent)
     }
 
     fun toJsonString(): String = toJson().toString()
@@ -297,6 +319,15 @@ data class AppThemeConfig(
         const val NAV_LABEL_ICONS = "icons"
         const val NAV_LABEL_TEXT = "text"
         const val NAV_LABEL_BOTH = "both"
+
+        const val POPUP_AUTO = "auto"
+        const val POPUP_SHEET = "sheet"
+        const val POPUP_CLASSIC = "classic"
+
+        const val MATERIAL_FOLLOW = "follow"
+        const val MATERIAL_SOLID = "solid"
+        const val MATERIAL_FROSTED = "frosted"
+        const val MATERIAL_LIQUID = "liquid"
 
         const val DEFAULT_PRIMARY_SEED: Int = 0xFF1B61C9.toInt()
         const val MAX_CUSTOM_SWATCHES = 16
@@ -500,6 +531,11 @@ data class AppThemeConfig(
                 liquidGlassNavLabelMode = json.optString("liquidGlassNavLabelMode", NAV_LABEL_BOTH),
                 liquidGlassTintStrength = json.optInt("liquidGlassTintStrength", 28),
                 customSwatches = swatches,
+                appPopupStyle = json.optString("appPopupStyle", POPUP_AUTO),
+                appPopupMaterial = json.optString("appPopupMaterial", MATERIAL_FOLLOW),
+                readerPopupStyle = json.optString("readerPopupStyle", POPUP_AUTO),
+                readerMaterialStyle = json.optString("readerMaterialStyle", MATERIAL_FOLLOW),
+                readerGlassOpacityPercent = json.optInt("readerGlassOpacityPercent", 82),
             ).normalized()
         }
 
@@ -622,6 +658,33 @@ data class AppThemeConfig(
             NAV_LABEL_ICONS -> "仅图标"
             NAV_LABEL_TEXT -> "仅文字"
             else -> "图标+文字"
+        }
+
+        @JvmStatic
+        fun normalizePopupStyle(value: String?): String = when (value) {
+            POPUP_SHEET, POPUP_CLASSIC -> value
+            else -> POPUP_AUTO
+        }
+
+        @JvmStatic
+        fun normalizeMaterialStyle(value: String?): String = when (value) {
+            MATERIAL_SOLID, MATERIAL_FROSTED, MATERIAL_LIQUID -> value
+            else -> MATERIAL_FOLLOW
+        }
+
+        @JvmStatic
+        fun popupStyleDisplayName(style: String?, followLabel: String = "跟随材质"): String = when (style) {
+            POPUP_SHEET -> "灵动浮窗"
+            POPUP_CLASSIC -> "经典弹窗"
+            else -> followLabel
+        }
+
+        @JvmStatic
+        fun materialStyleDisplayName(style: String?, followLabel: String = "跟随应用"): String = when (style) {
+            MATERIAL_SOLID -> "实色"
+            MATERIAL_FROSTED -> "轻透磨砂"
+            MATERIAL_LIQUID -> "液态玻璃"
+            else -> followLabel
         }
     }
 }

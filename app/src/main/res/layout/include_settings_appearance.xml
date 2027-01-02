@@ -298,8 +298,8 @@
         android:id="@+id/settings_group_glass"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="底栏与液态玻璃"
-        android:hint="导航样式、快捷菜单与面板动效">
+        android:text="底栏、弹窗与材质"
+        android:hint="导航样式、应用弹窗与玻璃材质">
         <!-- 底部导航与液态玻璃 -->
         <TextView
             style="@style/AppChromeBody"
@@ -517,6 +517,160 @@
                     android:textColor="?attr/themeColorAppButtonOutlineText"
                     android:textSize="12sp" />
             </LinearLayout>
+
+            <TextView
+                style="@style/AppChromeBody"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="应用弹窗样式（书架与设置）" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/button_app_popup_auto"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:minWidth="0dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:text="跟随材质"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/button_app_popup_sheet"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:minWidth="0dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:text="灵动浮窗"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/button_app_popup_classic"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:minWidth="0dp"
+                    android:paddingStart="4dp"
+                    android:paddingEnd="4dp"
+                    android:text="经典弹窗"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/text_app_popup_hint"
+                style="@style/AppChromeCaption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="灵动浮窗使用底部面板与锚定动作菜单；经典弹窗使用居中对话框。" />
+
+            <TextView
+                style="@style/AppChromeBody"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="应用弹窗材质（菜单与弹窗）" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/button_app_material_follow"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:minWidth="0dp"
+                    android:paddingStart="2dp"
+                    android:paddingEnd="2dp"
+                    android:text="跟随底栏"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/button_app_material_solid"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:minWidth="0dp"
+                    android:paddingStart="2dp"
+                    android:paddingEnd="2dp"
+                    android:text="实色"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/button_app_material_frosted"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:minWidth="0dp"
+                    android:paddingStart="2dp"
+                    android:paddingEnd="2dp"
+                    android:text="轻透磨砂"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/button_app_material_liquid"
+                    style="@style/AppChromeCompactToggleButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_app_outline_button"
+                    android:minWidth="0dp"
+                    android:paddingStart="2dp"
+                    android:paddingEnd="2dp"
+                    android:text="液态玻璃"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/themeColorAppButtonOutlineText"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/text_app_material_hint"
+                style="@style/AppChromeCaption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="可独立控制书架与设置内菜单、底部面板和对话框的透明与折射质感。" />
     </com.metahumanz.pacilread.ui.SettingsSection>
 
     <com.metahumanz.pacilread.ui.SettingsSection
