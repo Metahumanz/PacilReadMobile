@@ -44,6 +44,9 @@ internal class HomeOverlay(
     private val tokens: AppThemeTokens,
     private val menu: Boolean = false,
     private val canClose: Boolean = true,
+    private val darkSurface: Boolean = tokens.isDark,
+    private val menuRadiusDp: Float = GlassPanelStyle.MENU.radius(tokens.cardRadiusDp),
+    private val onClosed: (() -> Unit)? = null,
 ) : DefaultLifecycleObserver {
     private val density = activity.resources.displayMetrics.density
     val fluid = TransitionMotionModeHelper.isFluidMode(SettingsStore(activity))
@@ -62,6 +65,8 @@ internal class HomeOverlay(
     private var animator: ValueAnimator? = null
     private var unregister: (() -> Unit)? = null
     private var removeFromShelf: (() -> Unit)? = null
+    private var closedNotified = false
+    val isShowing: Boolean get() = host.isAttachedToWindow && !leaving
     val dialog by lazy(LazyThreadSafetyMode.NONE) { PanelDialog() }
 
     inner class PanelDialog : Dialog(activity, android.R.style.Theme_Material_Light_NoActionBar) {
@@ -101,8 +106,8 @@ internal class HomeOverlay(
         w.navigationBarColor = Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= 29) w.isNavigationBarContrastEnforced = false
         WindowCompat.getInsetsController(w, w.decorView).apply {
-            isAppearanceLightStatusBars = !tokens.isDark
-            isAppearanceLightNavigationBars = !tokens.isDark
+            isAppearanceLightStatusBars = !darkSurface
+            isAppearanceLightNavigationBars = !darkSurface
         }
         setContentView(host)
         w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -143,7 +148,7 @@ internal class HomeOverlay(
             controlAlpha = coveredControl?.alpha ?: 1f
             if (view !is ShelfAddMenu) panel.outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
-                    val radius = GlassPanelStyle.MENU.radius(tokens.cardRadiusDp) * density
+                    val radius = menuRadiusDp * density
                     val roundness = ((1f - progress) * 1.6f).coerceIn(0f, 1f)
                     val end = min(view.width, view.height) * .5f
                     outline.setRoundRect(0, 0, view.width, view.height, radius + (end - radius) * roundness)
@@ -321,6 +326,13 @@ internal class HomeOverlay(
         }
     }
 
+    fun dismissImmediate() {
+        if (leaving || !host.isAttachedToWindow) return
+        leaving = true
+        stopMotion()
+        removeFromShelf?.invoke() ?: dialog.dismiss()
+    }
+
     override fun onDestroy(owner: LifecycleOwner) {
         removeFromShelf?.invoke() ?: dialog.dismiss()
     }
@@ -364,6 +376,10 @@ internal class HomeOverlay(
         unregister?.invoke()
         unregister = null
         stopMotion()
+        if (!closedNotified) {
+            closedNotified = true
+            onClosed?.invoke()
+        }
     }
 
     /** Drag the header only. Lists, sliders and text selection keep their native touch streams. */

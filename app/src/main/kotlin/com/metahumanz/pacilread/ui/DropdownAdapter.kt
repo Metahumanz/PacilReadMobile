@@ -14,6 +14,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
 import com.metahumanz.pacilread.R
+import com.metahumanz.pacilread.theme.AppThemeConfig
 import com.metahumanz.pacilread.theme.AppThemeTokens
 import com.metahumanz.pacilread.theme.DynamicPaletteEngine
 import com.metahumanz.pacilread.theme.ThemeModeHelper
@@ -26,19 +27,25 @@ internal fun Spinner.bindMenu(activity: Activity, items: Array<String>) {
 private fun dropdownBackground(anchor: View, tokens: AppThemeTokens) = GradientDrawable().apply {
     // The window needs a rounded outline for the system shadow, even with glass on the list.
     cornerRadius = GlassPanelStyle.DROPDOWN_RADIUS_DP * anchor.resources.displayMetrics.density
-    setColor(DynamicPaletteEngine.withAlpha(tokens.appSurfaceRaised, 0.7f))
+    val solid = tokens.effectiveAppPopupMaterial == AppThemeConfig.MATERIAL_SOLID
+    setColor(if (solid) tokens.appSurfaceRaised else DynamicPaletteEngine.withAlpha(tokens.appSurfaceRaised, 0.7f))
+    if (solid) setStroke(1, tokens.border)
 }
 
 internal fun AutoCompleteTextView.bindSuggestions(activity: Activity, items: List<String>) {
     val tokens = ThemeModeHelper.resolveAppTokens(activity)
-    if (tokens.glassPanelsEnabled) setDropDownBackgroundDrawable(dropdownBackground(this, tokens))
+    val modernDropdown = tokens.appModernPopupsEnabled
+    val glassDropdown = modernDropdown && tokens.effectiveAppPopupMaterial != AppThemeConfig.MATERIAL_SOLID
+    if (modernDropdown) setDropDownBackgroundDrawable(dropdownBackground(this, tokens))
     else setDropDownBackgroundResource(R.drawable.bg_app_dialog)
     setAdapter(object : ArrayAdapter<String>(activity, R.layout.item_app_spinner_dropdown, items) {
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val row = super.getView(position, convertView, parent) as TextView
-            if (tokens.glassPanelsEnabled) {
+            if (glassDropdown) {
                 GlassPanel.dropdown(activity, parent, tokens, this@bindSuggestions)
                 row.background = null
+                row.setTextColor(tokens.textPrimary)
+            } else if (modernDropdown) {
                 row.setTextColor(tokens.textPrimary)
             }
             return row
@@ -69,11 +76,11 @@ internal class DropdownAdapter(
     fun applyTheme(palette: AppThemeTokens) {
         val changed = tokens.signature != palette.signature
         tokens = palette
-        val glass = tokens.glassPanelsEnabled
-        anchor.setPopupBackgroundDrawable(if (glass) dropdownBackground(anchor, tokens) else originalBackground)
+        val modern = tokens.appModernPopupsEnabled
+        anchor.setPopupBackgroundDrawable(if (modern) dropdownBackground(anchor, tokens) else originalBackground)
         // Spinner offsets the entire popup by its horizontal padding. The row already has an inset.
-        anchor.setPaddingRelative(if (glass) 0 else start, anchor.paddingTop,
-            if (glass) 0 else end, anchor.paddingBottom)
+        anchor.setPaddingRelative(if (modern) 0 else start, anchor.paddingTop,
+            if (modern) 0 else end, anchor.paddingBottom)
         if (changed) notifyDataSetChanged()
     }
 
@@ -82,7 +89,7 @@ internal class DropdownAdapter(
         val recycled = convertView?.takeIf { it.getTag(R.id.tag_dynamic_applied_signature) == tokens.signature }
         val row = super.getDropDownView(position, recycled, parent) as TextView
         if (recycled == null) row.setTag(R.id.tag_dynamic_applied_signature, tokens.signature)
-        if (recycled == null && tokens.glassPanelsEnabled) {
+        if (recycled == null && tokens.appModernPopupsEnabled) {
             row.gravity = Gravity.CENTER_VERTICAL
             row.minHeight = (48 * row.resources.displayMetrics.density).roundToInt()
             row.setTextColor(tokens.textPrimary)

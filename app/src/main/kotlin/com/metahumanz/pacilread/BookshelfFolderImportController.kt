@@ -589,7 +589,7 @@ internal class BookshelfFolderImportController(
         // 底部固定操作栏
         val bottomBar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            if (!tokens.glassPanelsEnabled) background = ColorDrawable(tokens.appSurface)
+            if (!tokens.appModernPopupsEnabled) background = ColorDrawable(tokens.appSurface)
             setPadding(dp(16), dp(10), dp(16), dp(14))
         }
         val cancelBtn = Button(activity).apply {
@@ -605,7 +605,7 @@ internal class BookshelfFolderImportController(
         root.addView(bottomBar)
 
         // 处理全屏系统栏安全内边距
-        if (!tokens.glassPanelsEnabled) root.setOnApplyWindowInsetsListener { view, insets ->
+        if (!tokens.appModernPopupsEnabled) root.setOnApplyWindowInsetsListener { view, insets ->
             val topInset: Int
             val bottomInset: Int
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -625,7 +625,7 @@ internal class BookshelfFolderImportController(
 
         updateCounts()
 
-        if (tokens.glassPanelsEnabled) {
+        if (tokens.appModernPopupsEnabled) {
             val sheet = HomeSheet(activity, tokens)
             root.background = null
             titleCol.getChildAt(0).visibility = View.GONE

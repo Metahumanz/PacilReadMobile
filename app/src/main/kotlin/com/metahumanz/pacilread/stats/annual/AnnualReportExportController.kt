@@ -85,7 +85,7 @@ class AnnualReportExportController(private val activity: Activity) {
             FrameLayout.LayoutParams.WRAP_CONTENT,
         ))
         val tokens = ThemeModeHelper.resolveAppTokens(activity)
-        if (!tokens.glassPanelsEnabled) content.addView(title(previewTitle()))
+        if (!tokens.appModernPopupsEnabled) content.addView(title(previewTitle()))
 
         val styleRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         val styleRowParams = LinearLayout.LayoutParams(
@@ -162,7 +162,7 @@ class AnnualReportExportController(private val activity: Activity) {
 
         saveButton.setOnClickListener { saveCurrent() }
         shareButton.setOnClickListener { shareCurrent() }
-        if (tokens.glassPanelsEnabled) {
+        if (tokens.appModernPopupsEnabled) {
             content.background = null
             HomeSheet(activity, tokens).present(previewTitle(), scrollView)
             return

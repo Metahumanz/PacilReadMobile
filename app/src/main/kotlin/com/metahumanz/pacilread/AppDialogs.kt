@@ -11,8 +11,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.metahumanz.pacilread.storage.SettingsStore
+import com.metahumanz.pacilread.theme.AppThemeConfig
 import com.metahumanz.pacilread.theme.AppThemeStylist
+import com.metahumanz.pacilread.theme.DynamicPaletteEngine
 import com.metahumanz.pacilread.theme.ThemeModeHelper
+import com.metahumanz.pacilread.ui.GlassPanel
+import com.metahumanz.pacilread.ui.GlassPanelStyle
 import com.metahumanz.pacilread.ui.GlassUiHelper
 import com.metahumanz.pacilread.ui.HomeSheet
 import com.metahumanz.pacilread.ui.LaunchSourceTransition
@@ -46,7 +50,7 @@ internal class AppPrompt(private val activity: Activity, private val title: Stri
         onClosed: (DialogInterface) -> Unit = {},
     ): Dialog {
         val tokens = ThemeModeHelper.resolveAppTokens(activity)
-        if (tokens.glassPanelsEnabled) {
+        if (tokens.appModernPopupsEnabled) {
             val dialog = HomeSheet(activity, tokens, cancelable)
             dialog.window.setOnCancelListener(onCancel)
             dialog.window.setOnDismissListener { onClosed(it) }
@@ -79,25 +83,61 @@ internal fun AlertDialog.showAppDialog(
 ) {
     val store = SettingsStore(activity)
     val fluid = allowBack && TransitionMotionModeHelper.isFluidMode(store)
-    val origin = if (fluid) LaunchSourceTransition.captureSource(source) else null
+    val origin = if (fullscreen && fluid) LaunchSourceTransition.captureSource(source) else null
     if (!fullscreen) window?.setWindowAnimations(R.style.AppPopDialogAnimation)
     show()
     val registration = PredictiveDialogDismissController.install(this, window, fluid, origin, cancelOnBack = true)
+    val content = findViewById<View>(android.R.id.content)
     setOnDismissListener {
+        GlassPanel.remove(content)
         registration.unregister()
         onClosed()
     }
-    val content = findViewById<View>(android.R.id.content)
     val tokens = ThemeModeHelper.resolveAppTokens(activity)
     if (!fullscreen) {
         window?.setBackgroundDrawableResource(android.R.color.transparent)
         window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        content.background = AppThemeStylist.createSurfaceDrawable(
-            activity, tokens, AppThemeStylist.ROLE_DIALOG,
-        )
+        val density = activity.resources.displayMetrics.density
+        val strokePx = if (tokens.borderStrengthPercent <= 2) 0 else maxOf(1, (density * 1f).toInt())
+        val radiusPx = tokens.dialogRadiusDp * density
+        when (val material = tokens.effectiveAppPopupMaterial) {
+            AppThemeConfig.MATERIAL_SOLID -> {
+                GlassPanel.remove(content)
+                content.background = AppThemeStylist.createRoundedDrawable(
+                    tokens.appSurface, tokens.dialogStroke, strokePx, radiusPx,
+                )
+            }
+            AppThemeConfig.MATERIAL_LIQUID, AppThemeConfig.MATERIAL_FROSTED -> {
+                val style = if (material == AppThemeConfig.MATERIAL_LIQUID) {
+                    GlassPanelStyle.READER_LIQUID
+                } else {
+                    GlassPanelStyle.READER
+                }
+                val ultra = material == AppThemeConfig.MATERIAL_LIQUID
+                val fallbackFill = DynamicPaletteEngine.withAlpha(
+                    tokens.appSurface,
+                    style.tintOpacity(tokens.isDark, ultra, tokens.glassOpacityPercent),
+                )
+                content.background = AppThemeStylist.createRoundedDrawable(
+                    fallbackFill, tokens.dialogStroke, strokePx, style.radius(tokens.cardRadiusDp) * density,
+                )
+                GlassPanel.install(
+                    activity = activity,
+                    panel = content,
+                    tokens = tokens,
+                    style = style,
+                    surfaceTint = tokens.appSurface,
+                    isDarkOverride = tokens.isDark,
+                    alwaysEnable = true,
+                    ultraOverride = ultra,
+                )
+            }
+        }
     }
     AppThemeStylist.applyToDialog(activity, content)
-    GlassUiHelper.applyToHierarchy(activity, content, store.glassOpacityPercent)
+    if (tokens.effectiveAppPopupMaterial != AppThemeConfig.MATERIAL_SOLID) {
+        GlassUiHelper.applyToHierarchy(activity, content, store.glassOpacityPercent)
+    }
 }
 
 internal fun Activity.showShelfPanel(
@@ -106,7 +146,7 @@ internal fun Activity.showShelfPanel(
 ) {
     fun dp(n: Int) = (resources.displayMetrics.density * n + 0.5f).toInt()
     val tokens = ThemeModeHelper.resolveAppTokens(this)
-    if (tokens.glassPanelsEnabled) {
+    if (tokens.appModernPopupsEnabled) {
         val prompt = AppPrompt(this, title).setView(body)
         if (reset != null) prompt.setNeutralButton("清除") { _, _ -> reset() }
         prompt.setNegativeButton("取消", null).setPositiveButton(confirm) { _, _ -> onConfirm() }.show()

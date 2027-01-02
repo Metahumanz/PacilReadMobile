@@ -19,6 +19,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import com.metahumanz.pacilread.AppPrompt
 import com.metahumanz.pacilread.R
+import com.metahumanz.pacilread.theme.AppThemeConfig
 import com.metahumanz.pacilread.theme.AppThemeStylist
 import com.metahumanz.pacilread.theme.AppThemeTokens
 import com.metahumanz.pacilread.theme.DynamicPaletteEngine
@@ -30,8 +31,7 @@ internal class HomeSheet(
     private val tokens: AppThemeTokens,
     private val cancelable: Boolean = true,
 ) {
-    private val overlay = HomeOverlay(activity, tokens, canClose = cancelable)
-    val window get() = overlay.dialog
+    private val material = tokens.effectiveAppPopupMaterial
     private val density = activity.resources.displayMetrics.density
     private fun dp(value: Int) = (density * value).roundToInt()
     private val sheetColor = DynamicPaletteEngine.blend(tokens.appSurfaceRaised, tokens.textPrimary,
@@ -49,13 +49,23 @@ internal class HomeSheet(
         clipToPadding = false
         clipChildren = false
         background = GradientDrawable().apply {
-            val top = 21 * density
-            val bottom = 34 * density
-            cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
-            setColor(sheetColor)
+            if (material == AppThemeConfig.MATERIAL_SOLID) {
+                val top = 21 * density
+                val bottom = 34 * density
+                cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
+                setColor(sheetColor)
+            } else {
+                cornerRadius = 26 * density
+                setColor(DynamicPaletteEngine.withAlpha(sheetColor,
+                    if (material == AppThemeConfig.MATERIAL_LIQUID) 0.72f else 0.86f))
+            }
         }
         setPadding(dp(16), 0, dp(16), dp(16))
     }
+    private val overlay = HomeOverlay(activity, tokens, canClose = cancelable, onClosed = {
+        GlassPanel.remove(sheet)
+    })
+    val window get() = overlay.dialog
 
     fun present(
         title: String, content: View?, message: CharSequence? = null,
@@ -118,7 +128,14 @@ internal class HomeSheet(
             if (!fillHeight) {
                 background = GradientDrawable().apply {
                     cornerRadius = 23 * density
-                    setColor(tokens.appSurfaceRaised)
+                    val groupColor = when (material) {
+                        AppThemeConfig.MATERIAL_LIQUID -> DynamicPaletteEngine.withAlpha(
+                            tokens.appSurfaceRaised, if (tokens.isDark) 0.58f else 0.64f)
+                        AppThemeConfig.MATERIAL_FROSTED -> DynamicPaletteEngine.withAlpha(
+                            tokens.appSurfaceRaised, if (tokens.isDark) 0.76f else 0.80f)
+                        else -> tokens.appSurfaceRaised
+                    }
+                    setColor(groupColor)
                 }
                 clipToOutline = true
                 val pad = if (body is ScrollView) 0 else dp(14)
@@ -129,6 +146,26 @@ internal class HomeSheet(
         // Only the content shrinks with the keyboard. The header and actions stay reachable.
         sheet.addView(group, LinearLayout.LayoutParams(-1, if (fillHeight) 0 else -2, 1f))
         if (actions.isNotEmpty()) addActions(actions, destructive)
+        when (material) {
+            AppThemeConfig.MATERIAL_FROSTED -> GlassPanel.install(
+                activity = activity,
+                panel = sheet,
+                tokens = tokens,
+                style = GlassPanelStyle.SHEET_FROSTED,
+                surfaceTint = sheetColor,
+                alwaysEnable = true,
+                ultraOverride = false,
+            )
+            AppThemeConfig.MATERIAL_LIQUID -> GlassPanel.install(
+                activity = activity,
+                panel = sheet,
+                tokens = tokens,
+                style = GlassPanelStyle.SHEET_LIQUID,
+                surfaceTint = sheetColor,
+                alwaysEnable = true,
+                ultraOverride = true,
+            )
+        }
         overlay.present(sheet)
     }
 
