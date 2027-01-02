@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="changelog_1_5_4_title">v1.5.4 — 弹窗与材质自定义</string>
+    <string name="changelog_1_5_4_date">2027-01-02</string>
+    <string name="changelog_1_5_4_appearance">外观与材质设置</string>
+    <string name="changelog_1_5_4_app_popup">"  •  设置页新增书架与应用的「弹窗样式」和「弹窗材质」独立选项，可自由组合灵动浮窗/经典弹窗与实色/轻透磨砂/液态玻璃。"</string>
+    <string name="changelog_1_5_4_reader_popup">"  •  阅读界面支持独立调节菜单与弹窗材质、玻璃不透明度及弹窗样式，阅读选项内也可即时切换。"</string>
+    <string name="changelog_1_5_4_interaction">阅读交互与动画</string>
+    <string name="changelog_1_5_4_text_selection">"  •  长按文字选择浮窗（灵动单行胶囊 / 经典 2×3 网格）及文字编辑、分享预览弹窗同步适配阅读材质与弹窗样式。"</string>
+    <string name="changelog_1_5_4_motion">"  •  阅读器底部面板新增顶部拖动条下拉关闭，统一弹窗开合与返回动画方向，并修复弹窗停留期间误触发菜单自动隐藏的问题。"</string>
+
     <string name="changelog_1_5_3_title">v1.5.3 — 阅读器与书架界面</string>
     <string name="changelog_1_5_3_date">2027-01-01</string>
     <string name="changelog_1_5_3_appearance">外观与交互</string>
