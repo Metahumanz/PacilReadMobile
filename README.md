@@ -1,8 +1,42 @@
-# PacilRead Mobile
+<div align="center">
+
+<a href="docs/screenshots/icon.png">
+  <img src="docs/screenshots/icon.png" alt="PacilRead Mobile 应用图标" width="148" />
+</a>
+
+<h1>PacilRead Mobile</h1>
+
+<p>
+  <a href="https://github.com/Metahumanz/PacilReadMobile/stargazers"><img src="https://img.shields.io/github/stars/Metahumanz/PacilReadMobile?style=flat-square&logo=github&label=Stars&color=FFD313&labelColor=1F2937" alt="GitHub Stars" /></a>
+  <a href="https://github.com/Metahumanz/PacilReadMobile/releases/latest"><img src="https://img.shields.io/github/v/release/Metahumanz/PacilReadMobile?style=flat-square&logo=android&logoColor=white&label=Release&color=2036CD&labelColor=1F2937" alt="Latest Release" /></a>
+  <a href="#安装"><img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white&labelColor=1F2937" alt="Android 8.0+" /></a>
+  <a href="#自己编译"><img src="https://img.shields.io/badge/Kotlin-Android-7F52FF?style=flat-square&logo=kotlin&logoColor=white&labelColor=1F2937" alt="Kotlin" /></a>
+  <a href="#阅读与听书"><img src="https://img.shields.io/badge/Formats-TXT%20%C2%B7%20EPUB%20%C2%B7%20PDF-2E7D32?style=flat-square&labelColor=1F2937" alt="TXT · EPUB · PDF" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue?style=flat-square&labelColor=1F2937" alt="License: GPLv3" /></a>
+  <a href="https://github.com/Metahumanz/PacilReadMobile/issues"><img src="https://img.shields.io/github/issues/Metahumanz/PacilReadMobile?style=flat-square&label=Issues&color=D97706&labelColor=1F2937" alt="Issues" /></a>
+</p>
+
+<p><strong>安静地读自己的本地书 —— 原生 Kotlin 打造的 Android 手机与平板本地阅读器。</strong></p>
+
+<p>
+  <a href="https://github.com/Metahumanz/PacilReadMobile/releases/latest">下载 APK</a> ·
+  <a href="#界面预览">界面预览</a> ·
+  <a href="#安装">安装</a> ·
+  <a href="#和桌面ios-版一起用">多端协同</a> ·
+  <a href="#自己编译">自己编译</a> ·
+  <a href="https://github.com/Metahumanz/PacilRead">桌面版</a> ·
+  <a href="https://github.com/Metahumanz/PacilRead-iOS">iOS 版</a>
+</p>
+
+</div>
+
+---
 
 PacilRead Mobile 是一款用 Kotlin 编写的 Android 本地阅读器，支持手机和平板。把 TXT、EPUB 或 PDF 放进书架，就能离线阅读。没有广告，也不接入在线书源。
 
-[下载 APK](https://github.com/Metahumanz/PacilReadMobile/releases/latest) · [安装](#安装) · [跨端同步](#和-windows-版一起用) · [自己编译](#自己编译)
+## 界面预览
+
+[![PacilRead Mobile](docs/screenshots/hero-android.png)](docs/screenshots/hero-android.png)
 
 ## 书架
 
@@ -46,11 +80,9 @@ PacilRead Mobile 是一款用 Kotlin 编写的 Android 本地阅读器，支持�
 
 ## 偏好设置
 
-手机上点分类进入下一级，返回时子页沿原路退出。宽屏下，左侧保留分类，右侧直接调整选项。你可以分别设置浅色和深色外观，选择主题色、字体、材质与圆角，再把常用搭配保存为主题方案。
+手机上点分类进入下一级，返回时子页沿原路退出。宽屏下，左侧保留分类，右侧直接调整选项。你可以分别设置浅色和深色外观，选择主题色、字体、材质与圆角，再把常用搭配保存为主题方案；默认使用蓝色书签图标，也可在「设置 → 主题与配色 → 使用经典桌面图标」切回旧版图标。
 
 <a href="docs/screenshots/settings-wide.png"><img src="docs/screenshots/settings-wide.png" alt="宽屏设置页左侧按类别排列，右侧展示主题预览、明暗模式和配色选项" width="100%"></a>
-
-以上截图来自运行 v1.5.0 正式版的 Android 15 模拟器，书目、封面和阅读记录均为演示数据。
 
 ## 阅读与听书
 
@@ -75,11 +107,14 @@ PacilRead Mobile 是一款用 Kotlin 编写的 Android 本地阅读器，支持�
 - **阅读统计**按日、周、月、年查看阅读时长，支持导出图片报告。
 - **书库管理**支持提取 EPUB 封面、自定义封面和批量导出原书。应用外观和阅读主题可以独立设置，也可以双向同步并撤销。
 
-## 和 Windows 版一起用
+## 和桌面、iOS 版一起用
 
-Windows 版在这里：[Metahumanz/PacilRead](https://github.com/Metahumanz/PacilRead)
+[![PacilRead 多端预览](docs/screenshots/multi-platform.png)](docs/screenshots/multi-platform.png)
 
-两端配置同一个 WebDAV 目录后，可以共享阅读进度、书签、替换规则和阅读统计等数据。电脑端和手机端的界面偏好各自保存，不会因为同步把另一端的布局和操作习惯覆盖掉。
+- 桌面版（Windows / macOS）：[Metahumanz/PacilRead](https://github.com/Metahumanz/PacilRead)
+- iOS 版：[Metahumanz/PacilRead-iOS](https://github.com/Metahumanz/PacilRead-iOS)
+
+各端配置同一个 WebDAV 目录后，可以共享阅读进度、书签、替换规则和阅读统计等数据。桌面端和移动端的界面偏好各自保存，不会因为同步把另一端的布局和操作习惯覆盖掉。
 
 WebDAV 也可以用来做完整备份。除了书架记录，还能同步章节正文、封面和原始书籍文件，换设备时不必重新整理一遍。
 
@@ -162,7 +197,7 @@ keytool -genkeypair -v -keystore .\pacilread-release.jks -storetype PKCS12 -alia
 
 ## 开源与反馈
 
-本项目和 Windows 版一样，使用 [GPLv3](LICENSE) 许可证。
+本项目与桌面版、iOS 版一样，使用 [GPLv3](LICENSE) 许可证。
 
 遇到 Bug 或者同步问题，可以在仓库里提 Issue。最好顺手写上 Android 版本、PacilRead 版本和复现步骤，这样会比较好查。
 
@@ -172,6 +207,16 @@ keytool -genkeypair -v -keystore .\pacilread-release.jks -storetype PKCS12 -alia
 
 - [Legado（阅读）](https://github.com/gedoor/legado)
 - [ReadAny](https://github.com/codedogQBY/ReadAny)
-- [FlClash](https://github.com/chen08209/FlClash) 和 [prism_ui](https://github.com/chen08209/prism_ui) 的悬浮底栏、快捷菜单与按压动效
+- [prism_ui](https://github.com/chen08209/prism_ui) 的悬浮底栏、快捷菜单与按压动效
 
 感谢它们把代码和思路公开出来。
+
+## Star 趋势
+
+<a href="https://www.star-history.com/#Metahumanz/PacilReadMobile&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Metahumanz/PacilReadMobile&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Metahumanz/PacilReadMobile&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=Metahumanz/PacilReadMobile&type=Date" width="100%" />
+  </picture>
+</a>
